@@ -1,0 +1,4 @@
+# Reference books are copyrighted: never commit them
+*.pdf
+node_modules/
+dist/
