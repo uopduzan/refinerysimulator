@@ -1,6 +1,7 @@
 import './ui/style.css';
 import { Field } from './field/field';
 import { loadHeroes } from './render/hero';
+import { loadScenery } from './field/scenery';
 import { Scene } from './render/scene';
 import { Governor, QUALITY } from './render/quality';
 import { Sound } from './field/sound';
@@ -16,7 +17,7 @@ import { UI, gist, h } from './ui/ui';
 
 const KEY = 'refinery-sim-save', SECONDS_PER_DAY = 60;
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: (v: string) => { try { localStorage.setItem(KEY, v); } catch { /* storage may be unavailable */ } } };
-await loadHeroes();
+await Promise.all([loadHeroes(), loadScenery()]);
 const canvas = document.getElementById('view') as HTMLCanvasElement, scene = new Scene(canvas);
 let world = new World(), sel: Machine | Link | null = null, tool: string | null = null, rot = 0, from: Port | null = null, speed = 0, last = 1, viewing = false;
 let dirty = false;
@@ -48,13 +49,13 @@ let shown = false;
 const typing = () => document.activeElement?.tagName === 'INPUT';
 function walkFrame(dt: number, now: number) {
   document.body.classList.toggle('dialog', ui.busy);
-  const f = field!, k = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0), inp = ui.busy ? { fwd: 0, side: 0, run: false, jump: false } : { fwd: k('w', 'arrowup') - k('s', 'arrowdown'), side: k('d', 'arrowright') - k('a', 'arrowleft'), run: keys.has('shift'), jump }; jump = false;
+  const f = field!, use = f.usable(), k = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0), inp = ui.busy ? { fwd: 0, side: 0, run: false, jump: false } : { fwd: k('w', 'arrowup') - k('s', 'arrowdown'), side: k('d', 'arrowright') - k('a', 'arrowleft'), run: keys.has('shift'), jump }; jump = false;
   const job = f.job(world); if (job?.near && keys.has('e') && !ui.busy) { work += dt / 2.5; if (work >= 1) { act({ do: 'fix', id: job.incident.id }); work = 0; keys.delete('e'); } } else work = Math.max(0, work - dt); f.effort = work;
-  f.frame(world, dt, ui.busy ? 0 : speed, inp, sel); { const run = world.machines.reduce((a, m) => Math.max(a, m.util / (1 + Math.hypot((m.x + 2) * TILE - f.body.x, (m.y + 2) * TILE - f.body.z) / 40)), 0); sound.mix(speed ? 0.15 + run * 0.85 : 0, job?.incident.kind === 'leak' ? Math.min(1, 9 / (job.dist + 4)) : 0, speed ? f.building : 0); }
+  f.frame(world, dt, ui.busy ? 0 : speed, inp, sel); { const run = world.machines.reduce((a, m) => Math.max(a, m.util / (1 + Math.hypot((m.x + 2) * TILE - f.body.x, (m.y + 2) * TILE - f.body.z) / 40)), 0); sound.mix(speed ? 0.15 + run * 0.85 : 0, Math.max(f.spraying * 0.7, job?.incident.kind === 'leak' ? Math.min(1, 9 / (job.dist + 4)) : 0), speed ? f.building : 0); }
   if (job) { const a = job.turn, way = Math.abs(a) < 0.45 ? 'ahead' : Math.abs(a) > 2.4 ? 'behind you' : a > 0 ? 'to your left' : 'to your right', leak = job.incident.kind === 'leak'; if (job.near || now - uiAt > 160) ui.job([world.describeIncident(job.incident), h('small', {}, job.near ? (leak ? 'Hold E to clamp the leak' : 'Hold E to turn the wheel') : job.dist < 25 ? (leak ? 'Close. Follow the hiss and look for the spray.' : 'Close. Look for the yellow wheel.') : `${Math.round(job.dist / 5) * 5} m, ${way}`), job.near ? h('div', { className: 'bar ok' }, h('i', { style: `width:${work * 100}%` })) : null].map(x => (typeof x === 'string' ? h('span', {}, x) : x))); } else ui.job(null);
   if (now - uiAt > 160) {
-    tourFrame(f); const t = f.aim(), lad = !f.body.climbing && f.body.nearLadder(f.site), tips = f.body.climbing ? 'W climbs, S goes down, Space steps onto a platform' : `${lad ? 'E climbs the ladder.  ' : ''}WASD walk, Shift run, Space jump, C first or third person, V X-ray, Tab blueprint${locked() ? '' : '.  Click to look around'}`;
-    ui.aim(!t ? null : 'path' in t ? [h('b', {}, describe(t.sample).name), h('p', {}, `${t.flow.toFixed(1)} kb/d to the ${unit(world.byId(t.b).type).name}`), h('p', {}, 'E opens controls')] : [h('b', {}, unit(t.type).name), h('p', { className: t.level }, t.text), lad ? null : h('p', {}, 'E opens controls')], tips);
+    tourFrame(f); const t = f.aim(), lad = !f.body.climbing && f.body.nearLadder(f.site), tips = f.body.climbing ? 'W climbs, S goes down, Space steps onto a platform' : f.driving ? 'WASD drives, Space brakes, C changes the view, E gets out' : `${use ? use.text + '.  ' : lad ? 'E climbs the ladder.  ' : ''}WASD walk, Shift run, Space jump, C first or third person, V X-ray, Tab blueprint${locked() ? '' : '.  Click to look around'}`;
+    const seen = t || f.driving ? null : f.look(); ui.aim(!t ? (seen ? [h('b', {}, seen[0]), h('p', {}, seen[1])] : null) : 'path' in t ? [h('b', {}, describe(t.sample).name), h('p', {}, `${t.flow.toFixed(1)} kb/d to the ${unit(world.byId(t.b).type).name}`), h('p', {}, 'E opens controls')] : [h('b', {}, unit(t.type).name), h('p', { className: t.level }, t.text), lad || use ? null : h('p', {}, 'E opens controls')], tips);
   }
 }
 /** The guided walk: which unit is next, and how far along we are. */
@@ -110,7 +111,7 @@ addEventListener('resize', () => scene.resize()); addEventListener('blur', () =>
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if (ui.busy) { if (k === 'escape') ui.close(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const field_ = typing(); keys.add(k); if (k === 'tab') { e.preventDefault(); setWalk(!walking); return; }
-  if (walking && field) { if (k === ' ') { e.preventDefault(); jump = true; } else if (k === 'c') field.third = !field.third; else if (k === 'e') { const l = !field.body.climbing && field.body.nearLadder(field.site), t = field.aim(); if (field.job(world)?.near) { /* held, handled each frame */ } else if (l) field.body.grab(l); else if (t) { select(t); if (locked()) document.exitPointerLock(); canvas.style.cursor = 'default'; } } else if (k === 'n') tourStep(1); else if (k === 'b') tourStep(-1); else if (k === 'g' && tour) field.spawn(world, world.byId(tour.list[tour.at])); else if (k === 'h') tour = null; else if (k === 'v') ui_xray(); else if (k === 'f') { if (locked()) document.exitPointerLock(); ui.finance(); } else if (k === 'escape') select(null); return; }
+  if (walking && field) { if (k === ' ') { e.preventDefault(); jump = true; } else if (k === 'c') field.third = !field.third; else if (k === 'e') { const l = !field.body.climbing && field.body.nearLadder(field.site), t = field.aim(); if (field.job(world)?.near) { /* held, handled each frame */ } else if (field.usable()) { if (field.use() === 'console') setWalk(false); } else if (l) field.body.grab(l); else if (t) { select(t); if (locked()) document.exitPointerLock(); canvas.style.cursor = 'default'; } } else if (k === 'n') tourStep(1); else if (k === 'b') tourStep(-1); else if (k === 'g' && tour) field.spawn(world, world.byId(tour.list[tour.at])); else if (k === 'h') tour = null; else if (k === 'v') ui_xray(); else if (k === 'f') { if (locked()) document.exitPointerLock(); ui.finance(); } else if (k === 'escape') select(null); return; }
   if (k === ' ') { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); speed = speed ? 0 : last; } else if (k === 'escape') cancel(); else if (k === 'r' && tool) { rot = (rot + 1) % 4; refresh(); } else if (k === 'delete' || k === 'x') remove(); else if (k === 'v') scene.xray = !scene.xray; else if (k === 'f') ui.finance(); else if (!field_) { const i = '1234567890-='.indexOf(k), u = i >= 0 ? UNITS[i] : null; if (u && world.canBuild(u.type) && world.cash >= u.cost) setTool(u.type); }
 });
 

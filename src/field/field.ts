@@ -11,6 +11,11 @@ import { unit } from '../sim/units';
 import { HT, Incident, Link, Machine, W, World } from '../sim/world';
 import { Body, Input, Site } from './body';
 import { PORT_Y, TILE, asset, metres, siteMaterial } from './asset';
+import { Ground, height } from './ground';
+import { Gate, Jet, Wall } from './interact';
+import { Item, Layout, PAD, SHORE, plan } from './layout';
+import { ABOUT, Scenery } from './scenery';
+import { Traffic, crewModel } from './traffic';
 
 const LOW = 5.4, HIGH = 7.4, REACH = 1.15, PR = 0.26, D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 /** Height of the valve handwheels. */
@@ -38,20 +43,7 @@ function weathered(m: THREE.MeshStandardMaterial) {
   };
   return m;
 }
-function groundMat() {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1 });
-  m.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG=(modelMatrix*vec4(position,1.)).xz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vG;${NOISE}`).replace('#include <color_fragment>', /* glsl */`
-      float dist=length(vG-cameraPosition.xz), near=smoothstep(45.,5.,dist);
-      float big=fbm(vG*.02), mid1=fbm(vG*.35), stone=noise(vG*7.), fine=noise(vG*31.);
-      vec3 c=mix(vec3(.20,.15,.10),vec3(.37,.29,.20),big*.7+mid1*.4); c*=.82+.3*mid1; c*=1.+near*((stone-.5)*.34+(fine-.5)*.3);
-      float grass=smoothstep(.58,.74,fbm(vG*.045+40.))*smoothstep(.35,.7,mid1); c=mix(c,vec3(.19,.21,.10)*(.7+.6*fine),grass*.7);
-      c*=1.-.4*smoothstep(.66,.8,fbm(vG*.08+90.)); diffuseColor.rgb=c;`);
-  };
-  return m;
-}
-const skyColors = /* glsl */`vec3 haze(float d){ return mix(vec3(.035,.045,.075),vec3(.74,.70,.62),d); }`;
+const skyColors = /* glsl */`vec3 haze(float d){ return mix(vec3(.035,.045,.075),vec3(.70,.745,.78),d); }`;
 function skyMaterial() {
   return new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { ...shared, uSun: { value: new THREE.Vector3(0, 1, 0) } },
     vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
@@ -60,7 +52,7 @@ function skyMaterial() {
         float s=max(dot(d,normalize(uSun)),0.); c+=uDay*(vec3(1.,.8,.5)*pow(s,10.)*.25+vec3(1.,.9,.7)*smoothstep(.9993,.9997,s)*4.);
         vec2 p=d.xz/(d.y+.12); float cl=smoothstep(.5,.78,fbm(p*1.1+uTime*.004))*smoothstep(.02,.25,d.y); c=mix(c,mix(vec3(.05,.055,.075),vec3(.93,.91,.88),uDay),cl*.7);
         vec2 su=vec2(atan(d.z,d.x)*90.,d.y*130.), sc=fract(su)-.5; float sh=hash(floor(su)); float st=smoothstep(.16,.0,length(sc-vec2(hash(floor(su)+7.),hash(floor(su)+3.))*.5+.25))*step(.955,sh)*(.4+.6*fract(sh*90.)); c+=st*(1.-uDay)*(1.-cl)*smoothstep(.05,.3,d.y);
-        float a=atan(d.z,d.x), hill=.012+.03*fbm(vec2(a*5.,1.)); c=mix(c,haze(uDay)*vec3(.62,.64,.68),smoothstep(hill+.004,hill,d.y)*step(-.05,d.y));
+        float a=atan(d.z,d.x), hill=.004+.012*fbm(vec2(a*9.,1.)); c=mix(c,haze(uDay)*vec3(.88,.92,.93),smoothstep(hill+.004,hill,d.y)*step(-.05,d.y));
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -87,26 +79,27 @@ function worker() {
 }
 
 export class Field {
-  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(70, 1, 0.08, 1800); body = new Body(); third = true; xray = false; site: Site = { solids: [], units: [], ladders: [], w: W * TILE, d: HT * TILE };
-  private sun = new THREE.DirectionalLight(0xfff0d8, 3); private hemi = new THREE.HemisphereLight(0xbfd2e6, 0x6b5438, 0.8); private sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 24), skyMaterial());
+  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(70, 1, 0.1, 2200); body = new Body(); third = true; xray = false; site: Site = { solids: [], units: [], ladders: [], w: W * TILE, d: HT * TILE, ground: height, limit: [-PAD * TILE + 40, -PAD * TILE + 40, (W + PAD) * TILE - 40, SHORE + 62] };
+  private land = new Ground(); scenery = new Scenery(); traffic = new Traffic(crewModel(worker())); private wall = new Wall(); private jet = new Jet(); private gate = new Gate(); layout?: Layout; driving = false; private near6: THREE.Vector3[] = []; private lampClock = 0; private planned = -1;
+  private sun = new THREE.DirectionalLight(0xfff0d8, 3); private hemi = new THREE.HemisphereLight(0xbfd2e6, 0x5d6040, 0.8); private sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 48, 24), skyMaterial());
   private steel = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 })); private glass = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.14, depthWrite: false });
   private mviews: MView[] = []; private lviews: LView[] = []; private live = new THREE.Group(); private version = -1; private world?: World; private clock = 0; private man = worker(); private camDist = 4.6;
-  private bulbs = [0, 1, 2, 3, 4, 5].map(() => new THREE.PointLight('#ffc27a', 0, 32, 1.6)); private flareLight = new THREE.PointLight('#ff8a35', 0, 260, 1.3); private lampAt: THREE.Vector3[] = []; private lamps = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: dot(), color: '#ffd08a', size: 2.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); private plume = new THREE.Points(new THREE.BufferGeometry(), plumeMat()); private owners: { m: Machine; from: number; n: number }[] = [];
+  private bulbs = [0, 1, 2, 3, 4, 5].map(() => new THREE.PointLight('#ffc27a', 0, 32, 1.6)); private flareLight = new THREE.PointLight('#ff8a35', 0, 260, 1.3); private lampAt: THREE.Vector3[] = []; private lamps = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: dot(), color: '#ffd08a', size: 2.6, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); private plume = new THREE.Points(new THREE.BufferGeometry(), plumeMat()); private owners: { m: Machine | null; power: number; from: number; n: number }[] = [];
   constructor(private r: THREE.WebGLRenderer) {
     this.scene.environment = skyEnvironment(r); this.scene.fog = new THREE.Fog('#bdb29e', 60, 900);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -55; c.right = c.top = 55; c.far = 260; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.06;
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), groundMat()); g.position.set(this.site.w / 2, 0, this.site.d / 2); g.receiveShadow = true; this.sky.renderOrder = -10; this.lamps.frustumCulled = this.plume.frustumCulled = this.sky.frustumCulled = false; this.plume.renderOrder = 5;
-    this.scene.add(this.sun, this.sun.target, this.hemi, g, this.sky, this.live, this.man.root, this.lamps, this.plume, this.flareLight, ...this.bulbs);
+    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -55; c.right = c.top = 55; c.far = 260; this.sun.shadow.bias = -0.00015; this.sun.shadow.normalBias = 0.03;
+    this.sky.renderOrder = -10; this.lamps.frustumCulled = this.plume.frustumCulled = this.sky.frustumCulled = false; this.plume.renderOrder = 5;
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.land.group, this.scenery.group, this.scenery.wires(), this.traffic.group, this.wall.mesh, this.jet.points, this.gate.group, this.sky, this.live, this.man.root, this.lamps, this.plume, this.flareLight, ...this.bulbs);
   }
   /** Stand in front of a unit, facing it. */
   spawn(w: World, near?: Machine | null, at?: { x: number; y: number }) {
     this.sync(w); const m = near ?? w.machines.find(m => m.type === 'cdu') ?? w.machines[0]; if (m) { const s = w.size(unit(m.type), m.rot); this.body.x = (m.x + s.w / 2) * TILE; this.body.z = (m.y + s.h) * TILE + 11; } else { this.body.x = (at?.x ?? 30) * TILE; this.body.z = (at?.y ?? 26) * TILE; }
-    this.body.y = 0; this.body.vy = 0; this.body.climbing = null; this.body.yaw = 0; this.body.pitch = 0.12;
+    this.body.y = 0; this.body.vy = 0; this.body.climbing = null; this.body.yaw = 0; this.body.pitch = 0.12; this.driving = false; this.jet.item = null; this.body.settle(this.site); this.traffic.park(this.body, this.site, this.body.x, this.body.z);
   }
   tile() { return { x: this.body.x / TILE, y: this.body.z / TILE }; }
 
   private sync(w: World) {
-    if (w === this.world && w.version === this.version) return; this.world = w; this.version = w.version;
+    if (w === this.world && w.version === this.version) return; const old = this.world; this.world = w; this.version = w.version;
     this.live.traverse(o => { const me = o as THREE.Mesh; if (me.isMesh && me.userData.own) me.geometry.dispose(); }); this.live.clear(); for (const v of this.mviews) v.hero?.material.dispose(); this.mviews = []; this.lviews = []; this.lampAt = []; this.owners = []; const site = this.site; site.solids = []; site.units = []; site.ladders = []; const pp: number[] = [], ps: number[] = [];
     for (const m of w.machines) {
       const mo = model(m.type), as = asset(m.type, mo), hero = mo.lods && siteMaterial(mo), lods = mo.lods ?? [mo.geo], s = w.size(unit(m.type), m.rot), group = new THREE.Group(), body = new THREE.Mesh(lods[0], hero?.material ?? this.steel), cx = (m.x + s.w / 2) * TILE, cz = (m.y + s.h / 2) * TILE, a = -m.rot * Math.PI / 2, co = Math.round(Math.cos(a)), si = Math.round(Math.sin(a)), at = (x: number, z: number) => [cx + x * co + z * si, cz - x * si + z * co], place = (q: { x: number; y: number; z: number } | null) => { if (!q) return null; const [x, z] = at(q.x, q.z); return { x, y: q.y, z }; };
@@ -122,9 +115,10 @@ export class Field {
       if (m.built < 1) { const mat = (hero ?? { material: weathered(new THREE.MeshStandardMaterial({ vertexColors: true })) }).material, d = unit(m.type); v.site = new Construction(metres(lods[1] ?? lods[0]), d.w * TILE, d.h * TILE, TILE, printable(mat, TILE)); body.material = mat; group.add(v.site.group); }
       if (m.type === 'tank') { v.roof = new THREE.Mesh(this.roofGeo, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 })); v.roof.receiveShadow = true; group.add(v.roof); }
       if (mo.flare) { v.flame = new THREE.Mesh(new THREE.PlaneGeometry(14, 22).translate(0, 11, 0), flameMaterial()); v.glow = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), glowMaterial('#ff7a26')); (v.glow.material as THREE.ShaderMaterial).depthTest = true; const [x, z] = at(mo.flare[0] * TILE, mo.flare[2] * TILE); v.flame.position.set(x, mo.flare[1] * TILE, z); v.glow.position.set(x, mo.flare[1] * TILE + 5, z); v.flame.userData.own = v.glow.userData.own = true; this.live.add(v.flame, v.glow); }
-      for (const l of mo.lamps) this.lampAt.push(new THREE.Vector3(...l).multiplyScalar(TILE).applyMatrix4(group.matrixWorld)); const from = ps.length; for (const q of mo.stacks) for (let i = 0; i < 22; i++) { const p = new THREE.Vector3(...q).multiplyScalar(TILE).applyMatrix4(group.matrixWorld); pp.push(p.x, p.y, p.z); ps.push(i / 22 + Math.random() * 0.04); } if (ps.length > from) this.owners.push({ m, from, n: ps.length - from }); this.mviews.push(v);
+      for (const l of mo.lamps) this.lampAt.push(new THREE.Vector3(...l).multiplyScalar(TILE).applyMatrix4(group.matrixWorld)); const from = ps.length; for (const q of mo.stacks) for (let i = 0; i < 22; i++) { const p = new THREE.Vector3(...q).multiplyScalar(TILE).applyMatrix4(group.matrixWorld); pp.push(p.x, p.y, p.z); ps.push(i / 22 + Math.random() * 0.04); } if (ps.length > from) this.owners.push({ m, power: 1.4, from, n: ps.length - from }); this.mviews.push(v);
     }
-    this.racks(w);
+    this.racks(w); if (!this.layout || this.planned !== w.version || old !== w) { this.layout = plan(w, old === w ? this.layout : undefined); this.planned = w.version; } this.land.lay(this.layout); this.scenery.lay(this.layout, site); this.traffic.lay(this.layout, this.body, site); this.wall.lay(this.layout); this.gate.lay(this.layout); this.lampAt.push(...this.scenery.lamps); this.lampClock = 0; if (this.jet.item && !this.layout.items.includes(this.jet.item)) this.jet.item = null;
+    for (const q of this.scenery.stacks) { const from = ps.length; for (let i = 0; i < 14; i++) { pp.push(q.at.x, q.at.y, q.at.z); ps.push(i / 14 + Math.random() * 0.06); } this.owners.push({ m: null, power: q.power, from, n: 14 }); }
     const lg = new THREE.BufferGeometry().setFromPoints(this.lampAt); this.lamps.geometry.dispose(); this.lamps.geometry = lg; const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); pg.setAttribute('aSeed', new THREE.Float32BufferAttribute(ps, 1)); pg.setAttribute('aPower', new THREE.Float32BufferAttribute(ps.map(() => 0), 1)); this.plume.geometry.dispose(); this.plume.geometry = pg;
   }
   private dark = new THREE.MeshStandardMaterial({ color: '#4c4b48', roughness: 0.6, metalness: 0.4 }); private bulbGeo = new THREE.SphereGeometry(0.16, 14, 10); private roofGeo = tankRoof().scale(TILE, TILE, TILE); private postGeo = mergeGeometries([-1.4, 1.4].map(x => new THREE.BoxGeometry(0.09, 2.6, 0.09).translate(x, 1.3, 0)))!;
@@ -185,7 +179,7 @@ export class Field {
   }
   building = 0; private q: Quality = QUALITY.high; private spray: THREE.Points[] = []; private wheel = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.05, 10, 32), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); private spokes = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.07), this.wheel.material);
   quality(q: Quality) {
-    this.q = q; this.sun.castShadow = q.shadow > 0; if (q.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.setScalar(q.shadow); } this.bulbs.forEach((b, i) => (b.visible = i < q.lights)); this.plume.visible = q.steam; (this.scene.fog as THREE.Fog).far = q.haze;
+    this.q = q; this.sun.castShadow = q.shadow > 0; if (q.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.setScalar(q.shadow); } this.bulbs.forEach((b, i) => (b.visible = i < q.lights)); this.plume.visible = q.steam; (this.scene.fog as THREE.Fog).far = q.haze; this.land.quality(q.detail > 200 ? 22000 : q.detail > 60 ? 8000 : 0); this.scenery.refresh();
   }
   private jobPos(w: World, i: Incident) { const v = this.lviews[w.links.findIndex(l => l.id === i.link)]; return !v ? null : i.kind === 'valve' ? v.wheel : v.cells[Math.min(i.cell, v.cells.length - 1)]; }
   /** The closest thing that needs hands on it. */
@@ -200,24 +194,43 @@ export class Field {
     for (; n < this.spray.length; n++) this.spray[n].visible = false;
   }
   /** Stand a short walk from a job, so there is still something to find. */
-  spawnNear(w: World, i: Incident) { this.spawn(w); const p = this.jobPos(w, i); if (!p) return; const b = this.body; b.x = p.x + 5; b.z = p.z + 26; b.yaw = 0.2; b.pitch = 0.08; }
+  spawnNear(w: World, i: Incident) { this.spawn(w); const p = this.jobPos(w, i); if (!p) return; const b = this.body; b.x = p.x + 5; b.z = p.z + 26; b.yaw = 0.2; b.pitch = 0.08; b.settle(this.site); }
+  /** Something within reach that E can use. */
+  usable(): { kind: 'leave' | 'release' | 'car' | 'monitor' | 'console'; text: string; item?: Item } | null {
+    const b = this.body, c = this.traffic.car; if (this.driving) return { kind: 'leave', text: 'E gets out' }; if (this.jet.item) return { kind: 'release', text: 'Look around to aim the water. E lets go' }; if (b.climbing) return null; if (c.x && Math.hypot(c.x - b.x, c.z - b.z) < 3.6 && b.y < 1) return { kind: 'car', text: 'E drives the pickup' };
+    if (this.wall.item) { const p = this.wall.to(0, -1), q = this.wall.to(1, -1); if (Math.abs((b.x - p.x) * (q.x - p.x) + (b.z - p.z) * (q.z - p.z)) < 8.5 && Math.abs((b.x - p.x) * -(q.z - p.z) + (b.z - p.z) * (q.x - p.x)) < 1.6 && b.y < 1) return { kind: 'console', text: 'E opens the blueprint at the operator desk' }; }
+    const m = b.y < 1 && this.layout?.items.find(i => i.name === 'monitor' && Math.hypot(i.x - b.x, i.z - b.z) < 2); return m ? { kind: 'monitor', text: 'E opens the firewater monitor', item: m } : null;
+  }
+  /** Use what is in reach. Says what happened, so the caller can open the blueprint. */
+  use() {
+    const u = this.usable(), b = this.body, c = this.traffic.car; if (!u) return null; if (u.kind === 'car') { this.driving = true; b.yaw = c.yaw; b.pitch = -0.12; } else if (u.kind === 'leave') { this.driving = false; c.v = 0; b.x = c.x - Math.cos(c.yaw) * 1.7; b.z = c.z + Math.sin(c.yaw) * 1.7; b.settle(this.site); } else if (u.kind === 'monitor') this.jet.item = u.item!; else if (u.kind === 'release') this.jet.item = null; return u.kind;
+  }
+  /** Name and purpose of the scenery straight ahead. */
+  look() { const d = this.cam.getWorldDirection(new THREE.Vector3()), p = this.cam.position, n = this.body.seen(this.site, p.x + d.x * (this.third ? this.camDist : 0), p.y + d.y * (this.third ? this.camDist : 0), p.z + d.z * (this.third ? this.camDist : 0), d.x, d.y, d.z); return n ? ABOUT[n] ?? null : null; }
+  /** Water running nearby, for the sound. */
+  get spraying() { return this.jet.power; }
   /** What the player is looking at, within reach of a shout. */
   aim(): Machine | Link | null {
     const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(0, 0), this.cam); r.near = this.third ? this.camDist + 0.3 : 0.1; r.far = 70; const hit = r.intersectObjects([...this.mviews.map(v => v.touch), ...this.lviews.map(v => v.mesh)], false)[0]; return hit ? hit.object.userData.pick : null;
   }
   frame(w: World, dt: number, speed: number, inp: Input, sel: Machine | Link | null) {
-    this.sync(w); this.clock += dt; shared.uTime.value = this.clock; const b = this.body; for (let left = dt; left > 0; left -= 0.02) b.move(this.site, { ...inp, jump: inp.jump && left === dt }, Math.min(left, 0.02));
+    this.sync(w); this.clock += dt; shared.uTime.value = this.clock; const b = this.body; this.site.movers = this.traffic.movers; if (this.jet.item && (inp.fwd || inp.side)) this.jet.item = null;
+    if (this.driving) { const c = this.traffic.car; for (let left = dt; left > 0; left -= 0.02) b.yaw += c.drive(b, this.site, inp.fwd, inp.side, inp.jump || inp.run, Math.min(left, 0.02)); b.x = c.x; b.z = c.z; b.y = 0.35; b.speed = 0; }
+    else for (let left = dt; left > 0; left -= 0.02) b.move(this.site, { ...inp, jump: inp.jump && left === dt }, Math.min(left, 0.02));
     const day = THREE.MathUtils.smoothstep(w.hour, 5, 8) * (1 - THREE.MathUtils.smoothstep(w.hour, 18, 21)), a = ((w.hour - 6) / 12) * Math.PI; shared.uDay.value = day;
     // Camera: at the eyes, or behind the right shoulder.
     const eye = new THREE.Vector3(b.x, b.y + 1.68, b.z), dir = new THREE.Vector3(-Math.sin(b.yaw) * Math.cos(b.pitch), Math.sin(b.pitch), -Math.cos(b.yaw) * Math.cos(b.pitch)), asp = innerWidth / innerHeight; if (this.cam.aspect !== asp) { this.cam.aspect = asp; this.cam.updateProjectionMatrix(); }
-    this.man.root.visible = this.third; if (this.third) {
+    this.man.root.visible = this.third && !this.driving; if (this.driving && !this.third) { const c = this.traffic.car; this.cam.position.set(c.x - Math.cos(c.yaw) * 0.38, 1.5, c.z + Math.sin(c.yaw) * 0.38); }
+    else if (this.driving) { const o = new THREE.Vector3(b.x, 2.4, b.z); let d = 0; while (d < 9 && !b.blocked(this.site, o.x - dir.x * (d + 0.4), o.y - dir.y * (d + 0.4), o.z - dir.z * (d + 0.4))) d += 0.3; d = Math.max(3.5, d); this.camDist += (d - this.camDist) * (d < this.camDist ? 1 : Math.min(1, dt * 4)); this.cam.position.copy(o).addScaledVector(dir, -this.camDist); }
+    else if (this.third) {
       const side = new THREE.Vector3(Math.cos(b.yaw), 0, -Math.sin(b.yaw)), o = eye.clone().addScaledVector(side, 0.55).add(new THREE.Vector3(0, 0.25, 0)); let d = 0; while (d < 4.6 && !b.blocked(this.site, o.x - dir.x * (d + 0.3), o.y - dir.y * (d + 0.3), o.z - dir.z * (d + 0.3))) d += 0.2; this.camDist += (d - this.camDist) * (d < this.camDist ? 1 : Math.min(1, dt * 6)); this.cam.position.copy(o).addScaledVector(dir, -this.camDist);
-      const mr = this.man.root; mr.position.set(b.x, b.y, b.z); mr.rotation.y = b.yaw; const sw = Math.sin(b.stride) * Math.min(0.85, b.speed * 0.16); if (b.climbing) { this.man.arms.forEach((q, i) => (q.rotation.x = 2.4 + (i ? 1 : -1) * Math.sin(b.stride) * 0.4)); this.man.legs.forEach((q, i) => (q.rotation.x = 0.5 + (i ? -1 : 1) * Math.sin(b.stride) * 0.4)); } else { this.man.legs.forEach((q, i) => (q.rotation.x = i ? sw : -sw)); this.man.arms.forEach((q, i) => (q.rotation.x = i ? -sw : sw)); }
+      const mr = this.man.root; mr.position.set(b.x, b.y - 0.085, b.z); mr.rotation.y = b.yaw; const sw = Math.sin(b.stride) * Math.min(0.85, b.speed * 0.16); if (b.climbing) { this.man.arms.forEach((q, i) => (q.rotation.x = 2.4 + (i ? 1 : -1) * Math.sin(b.stride) * 0.4)); this.man.legs.forEach((q, i) => (q.rotation.x = 0.5 + (i ? -1 : 1) * Math.sin(b.stride) * 0.4)); } else { this.man.legs.forEach((q, i) => (q.rotation.x = i ? sw : -sw)); this.man.arms.forEach((q, i) => (q.rotation.x = i ? -sw : sw)); }
     } else this.cam.position.copy(eye).add(new THREE.Vector3(0, Math.sin(b.stride * 2) * 0.025 * Math.min(1, b.speed / 4), 0));
     this.cam.lookAt(this.cam.position.clone().add(dir)); this.cam.updateMatrixWorld(); this.sky.position.copy(this.cam.position);
     const sd = new THREE.Vector3(-Math.cos(a) * 0.9 * (day > 0.02 ? 1 : 0) - 0.25, 0.35 + 0.6 * Math.max(0, Math.sin(a)), 0.45).normalize(); this.sun.position.set(b.x, b.y, b.z).addScaledVector(sd, 120); this.sun.target.position.set(b.x, b.y, b.z); this.sun.target.updateMatrixWorld(); (this.sky.material as THREE.ShaderMaterial).uniforms.uSun.value.copy(sd);
-    this.sun.intensity = 0.22 + 3.1 * day; this.sun.color.set(day < 0.05 ? '#7f9bd0' : '#fff0d8'); this.hemi.intensity = 0.2 + 0.4 * day; this.scene.environmentIntensity = 0.06 + 0.56 * day; (this.scene.fog as THREE.Fog).color.setRGB(0.035 + 0.705 * day, 0.045 + 0.655 * day, 0.075 + 0.545 * day);
-    const lp = this.lamps.material as THREE.PointsMaterial; lp.opacity = 1 - day; const by = this.lampAt.map(p => [p, p.distanceToSquared(this.cam.position)] as const).sort((p, q) => p[1] - q[1]); this.bulbs.forEach((q, i) => { q.intensity = by[i] ? (1 - day) * 130 : 0; if (by[i]) q.position.copy(by[i][0]); });
+    this.sun.intensity = 0.22 + 3.1 * day; this.sun.color.set(day < 0.05 ? '#7f9bd0' : '#fff0d8'); this.hemi.intensity = 0.2 + 0.4 * day; this.scene.environmentIntensity = 0.06 + 0.56 * day; (this.scene.fog as THREE.Fog).color.setRGB(0.035 + 0.665 * day, 0.045 + 0.7 * day, 0.075 + 0.705 * day);
+    const lp = this.lamps.material as THREE.PointsMaterial; lp.opacity = 1 - day; if ((this.lampClock -= dt) <= 0) { this.lampClock = 0.3; this.near6 = this.lampAt.map(p => [p, p.distanceToSquared(this.cam.position)] as const).filter(p => p[1] < 4900).sort((p, q) => p[1] - q[1]).slice(0, 6).map(p => p[0]); } const inside = this.wall.item && Math.hypot(b.x - this.wall.item.x, b.z - this.wall.item.z) < 9; this.bulbs.forEach((q, i) => { const p = this.near6[i]; q.color.set(inside ? '#fff3e0' : '#ffc27a'); q.intensity = p ? (inside ? 34 : (1 - day) * 130) : 0; if (p) q.position.copy(p); });
+    const water = (innerHeight * this.r.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)); this.land.frame(this.cam.position); this.scenery.frame(this.cam, dt, speed > 0, this.q); this.traffic.frame(Math.min(dt, 0.05), day, this.cam.position, this.driving ? null : b, this.driving, this.q.detail, speed > 0); this.wall.frame(w, this.clock, b); this.jet.frame(dt, dir, water); this.gate.frame(dt, [b, ...this.traffic.movers]);
     let fire = 0; this.building = 0; w.machines.forEach((m, i) => {
       const v = this.mviews[i], away = Math.hypot(v.group.position.x - this.cam.position.x, v.group.position.z - this.cam.position.z);
       if (v.site) { v.site.update(m.built, this.clock, speed > 0); v.beacon.color.set('#58d6ff'); if (v.flame) v.flame.visible = v.glow!.visible = false; if (v.roof) v.roof.visible = false; if (m.built < 1) { this.building = Math.max(this.building, 1 - away / 90); return; } v.site.dispose(); v.group.remove(v.site.group); v.site = undefined; this.version = -1; if (v.flame) v.flame.visible = v.glow!.visible = true; if (v.roof) v.roof.visible = true; }
@@ -227,7 +240,7 @@ export class Field {
       if (v.flame && v.glow) { const p = Math.min(1, m.inFlow[0] / 2.5), on = m.inFlow[0] > 0.02 ? 0.35 + 0.65 * p : 0.12; (v.flame.material as THREE.ShaderMaterial).uniforms.uPower.value = Math.min(1, on * 2); v.flame.scale.setScalar(on * 1.1 + 0.08); v.flame.rotation.y = Math.atan2(this.cam.position.x - v.flame.position.x, this.cam.position.z - v.flame.position.z); (v.glow.material as THREE.ShaderMaterial).uniforms.uPower.value = on * (0.2 + 0.5 * (1 - day)); v.glow.quaternion.copy(this.cam.quaternion); if (on > fire) { fire = on; this.flareLight.position.copy(v.glow.position); } }
     }); this.flareLight.intensity = fire > 0.2 ? fire * (0.9 + 0.1 * Math.sin(this.clock * 13)) * (1 - 0.8 * day) * 2600 : 0;
     w.links.forEach((l, i) => { const v = this.lviews[i], on = l.flow > 0.02, u = v.mat.uniforms; v.phase += dt * Math.min(3, speed) * (on ? 0.2 + Math.min(1, l.flow / 25) * 0.7 : 0); u.uPhase.value = v.phase; u.uFlow.value = on ? l.flow : 0; u.uLit.value = sel === l ? 0.7 : this.lit.has(l.id) ? 0.35 + 0.3 * Math.sin(this.clock * 4) : 0; u.uColor.value.set(vol(l.sample) > 1e-6 ? describe(l.sample).color : '#77736a'); });
-    const pw = this.plume.geometry.getAttribute('aPower') as THREE.BufferAttribute; for (const o of this.owners) for (let i = 0; i < o.n; i++) pw.setX(o.from + i, Math.min(1, o.m.util * 1.4)); pw.needsUpdate = true; (this.plume.material as THREE.ShaderMaterial).uniforms.uScale.value = (innerHeight * this.r.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
+    const pw = this.plume.geometry.getAttribute('aPower') as THREE.BufferAttribute; for (const o of this.owners) for (let i = 0; i < o.n; i++) pw.setX(o.from + i, o.m ? Math.min(1, o.m.util * o.power) : speed ? o.power : 0); pw.needsUpdate = true; (this.plume.material as THREE.ShaderMaterial).uniforms.uScale.value = (innerHeight * this.r.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
     this.jobs(w); this.r.render(this.scene, this.cam);
   }
 }

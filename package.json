@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "node tests/browser/play.mjs && node tests/browser/walk.mjs && node tests/browser/jobs.mjs && node tests/browser/tour.mjs",
+    "test:browser": "node tests/browser/play.mjs && node tests/browser/walk.mjs && node tests/browser/jobs.mjs && node tests/browser/tour.mjs && node tests/browser/site.mjs",
     "models": "node assets/compress.mjs",
     "scenery": "SRC=build-scenery OUT=scenery node assets/compress.mjs",
     "check:models": "REPORT=1 vitest run tests/assets.test.ts",

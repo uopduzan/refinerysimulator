@@ -42,7 +42,7 @@
   "tanker": {"w": 14, "d": 2.8, "solid": true, "ladders": []},
   "fireengine": {"w": 9, "d": 2.8, "solid": true, "ladders": []},
   "forklift": {"w": 3.6, "d": 1.4, "solid": true, "ladders": []},
-  "crane": {"w": 16, "d": 6, "solid": true, "ladders": []},
+  "crane": {"w": 16, "d": 7, "solid": true, "ladders": []},
   "oak": {"w": 12, "d": 12, "solid": false, "ladders": []},
   "oak2": {"w": 9, "d": 9, "solid": false, "ladders": []},
   "pine": {"w": 6, "d": 6, "solid": false, "ladders": []},
@@ -52,7 +52,7 @@
   "pylon": {"w": 12, "d": 12, "solid": true, "ladders": []},
   "ship": {"w": 200, "d": 34, "solid": true, "ladders": []},
   "jetty": {"w": 120, "d": 60, "solid": true, "ladders": [{"x": -16.0, "z": -0.85, "y0": 3.0, "y1": 13.0, "ox": 0.0, "oz": -1.0}]},
-  "watertower": {"w": 14, "d": 14, "solid": true, "ladders": []},
+  "watertower": {"w": 16, "d": 16, "solid": true, "ladders": []},
   "railcar": {"w": 16, "d": 4, "solid": true, "ladders": [{"x": 0.0, "z": 1.6, "y0": 0.9, "y1": 4.3, "ox": 0.0, "oz": 1.0}]},
   "track": {"w": 16, "d": 4, "solid": true, "ladders": []}
 }
