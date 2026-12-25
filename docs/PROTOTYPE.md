@@ -2,6 +2,28 @@
 
 The prototype exists to answer one question: **is it fun to build and tune a refinery from above?**
 
+The first version is frozen in [`prototypes/blueprint-v1`](../prototypes/blueprint-v1). This page describes the
+current version.
+
+## What the first playtest changed
+
+| Feedback | Change |
+|---|---|
+| It was unclear what to do in the first two minutes | A "Do this next" box, with the right button and arrows lit in green |
+| Walk around in the refinery | Tab switches between the blueprint and the full-size site |
+| Pipes should become overhead racks | Each blueprint line is drawn on a steel rack, with drops and valves |
+
+While testing the guide, we found that a pipe could block a new unit's connection point. Pipes now
+move out of the way when you build.
+
+## On site
+
+Walk, run, jump, and climb any ladder to its platforms. Look at a unit or pipe to see its status, and press E
+to open the same controls as the blueprint. X-ray view works here too.
+
+Missing for now: building on site, working hand valves, other people, sound, roads and buildings, and
+any task that needs you there.
+
 ## The first twenty minutes
 
 | Goal | What it teaches | Unlocks |
@@ -50,6 +72,9 @@ most from heavy crude. Tests check the main parts of this pattern. These exact f
 - The same seed gives the same result, including after saving and loading
 - Economics follow the pattern above
 - The first five goals can be reached from the starting cash
+- Following only the guide's hints completes the first goal
+- Every unit has a full-size version, and the crude column can be climbed up and down
+- In a real browser, key presses walk, climb, open controls, and return to the blueprint
 - In a real browser, mouse clicks build and pipe a plant that completes the first goal
 
 Not tested: frame rate on a real graphics card, Firefox and Safari, touch screens, and whether it is fun.
@@ -59,7 +84,7 @@ Not tested: frame rate on a real graphics card, Firefox and Safari, touch screen
 - Hydrogen is bought from a hydrogen plant at a flat price
 - Building is instant
 - Units do not wear out, except the reformer's catalyst
-- Models are assembled from simple shapes in code, not made in Blender
+- Models are assembled from simple shapes in code, not made by an artist
 - No sound
 
 ## Questions for a playtest

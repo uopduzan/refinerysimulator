@@ -25,7 +25,7 @@ export class Scene {
   private mviews = new Map<number, MView>(); private lviews = new Map<number, LView>(); private ports = new THREE.Group(); private version = -1; private world?: World;
   private plume: THREE.Points; private lamps: THREE.Points; private plumeOwner: { m: Machine; from: number; n: number }[] = [];
   private ghost = new THREE.Group(); private preview = new THREE.Group(); private ring: THREE.Mesh; private clock = 0;
-  portState: { from?: Port; hover?: string } = {};
+  portState: { from?: Port; hover?: string; hint?: Set<string> } = {};
   private portGeo: THREE.BufferGeometry; private mats = { out: new THREE.MeshBasicMaterial({ color: '#ff8c1a' }), in: new THREE.MeshBasicMaterial({ color: '#37a9ff' }), good: new THREE.MeshBasicMaterial({ color: '#8dff6a' }), dim: new THREE.MeshBasicMaterial({ color: '#4c4a45', transparent: true, opacity: 0.45 }) };
 
   constructor(canvas: HTMLCanvasElement) {
@@ -129,7 +129,7 @@ export class Scene {
     const pw = this.plume.geometry.getAttribute('aPower') as THREE.BufferAttribute | undefined; if (pw) { for (const o of this.plumeOwner) for (let i = 0; i < o.n; i++) pw.setX(o.from + i, Math.min(1, o.m.util * 1.4)); pw.needsUpdate = true; } (this.plume.material as THREE.ShaderMaterial).uniforms.uScale.value = (innerHeight / this.zoom) * this.renderer.getPixelRatio();
     for (const l of w.links) { const v = this.lviews.get(l.id)!, on = l.flow > 0.02; v.phase += dt * Math.min(3, speed) * (on ? 0.25 + Math.min(1, l.flow / 25) * 1.1 : 0); v.mat.uniforms.uPhase.value = v.phase; v.mat.uniforms.uFlow.value = on ? l.flow : 0; v.mat.uniforms.uColor.value.set(vol(l.sample) > 1e-6 ? describe(l.sample).color : '#77736a'); }
     const from = this.portState.from, pulse = 1 + 0.16 * Math.sin(this.clock * 6);
-    for (const o of this.ports.children as THREE.Mesh[]) { const p = o.userData.port as Port, hot = p.key === this.portState.hover; let mat: THREE.Material = p.out ? this.mats.out : this.mats.in, s = 1, vis = !o.userData.used || hot || !!from; if (from) { const can = p.out !== from.out && p.machine.id !== from.machine.id; mat = p.key === from.key || (hot && can) ? this.mats.good : can ? mat : this.mats.dim; s = can ? pulse : 0.8; } if (hot) s = 1.35; o.material = mat; o.scale.setScalar(s); o.visible = vis; }
+    for (const o of this.ports.children as THREE.Mesh[]) { const p = o.userData.port as Port, hot = p.key === this.portState.hover; let mat: THREE.Material = p.out ? this.mats.out : this.mats.in, s = 1, vis = !o.userData.used || hot || !!from; if (from) { const can = p.out !== from.out && p.machine.id !== from.machine.id; mat = p.key === from.key || (hot && can) ? this.mats.good : can ? mat : this.mats.dim; s = can ? pulse : 0.8; } if (!from && this.portState.hint?.has(p.key)) { mat = this.mats.good; s = 1.25 * pulse; } if (hot) s = 1.35; o.material = mat; o.scale.setScalar(s); o.visible = vis; }
     this.select(w, sel); this.renderer.render(this.scene, this.cam);
   }
   /** Render each unit once for the build bar. */

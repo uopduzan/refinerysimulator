@@ -1,6 +1,7 @@
 import { CRUDES, PRODUCTS, SLOP_PRICE, crudeMaterial, passes, productById } from '../sim/data';
 import { GOALS } from '../sim/goals';
 import { Material, add, describe, empty, fracBelow, mass, props, scaled, vol } from '../sim/material';
+import { coach } from '../sim/coach';
 import { UNITS, unit } from '../sim/units';
 import { Link, Machine, World } from '../sim/world';
 
@@ -19,7 +20,7 @@ export function gist(m: Material): string {
   const q = p.t90 < 420 ? `octane ${n1(p.octane)}, ` : p.t90 < 760 && p.cetane ? `cetane ${p.cetane.toFixed(0)}, ` : ''; return `${q}sulfur ${ppm(p.sulfurPpm)}`;
 }
 export interface Actions {
-  world: () => World; select: (s: Machine | Link | null) => void; tool: (t: string | null) => void; current: () => string | null; speed: (n?: number) => number; xray: (v?: boolean) => boolean; remove: () => void; selection: () => Machine | Link | null; start: (kind: string) => void; hasSave: () => boolean; refresh: () => void; focus: (m: Machine) => void;
+  world: () => World; select: (s: Machine | Link | null) => void; tool: (t: string | null) => void; current: () => string | null; speed: (n?: number) => number; xray: (v?: boolean) => boolean; remove: () => void; selection: () => Machine | Link | null; start: (kind: string) => void; hasSave: () => boolean; walk: (v?: boolean) => boolean; refresh: () => void; focus: (m: Machine) => void;
 }
 const SPEEDS = [0, 1, 3, 8];
 
@@ -33,12 +34,13 @@ export class UI {
     const stat = (label: string, f: () => [string, string?], hide = false) => { const b = h('b'), s = h('span', {}, label); this.topLive.push(() => { const [t, c] = f(); b.textContent = t; b.className = c ?? ''; }); return h('div', { className: 'stat' + (hide ? ' hide' : '') }, b, s); }, w = () => this.a.world();
     const speeds = SPEEDS.map((n, i) => { const b = h('button', { title: n ? `${n}x speed` : 'Pause (Space)', 'aria-label': n ? `${n}x speed` : 'Pause', onclick: () => this.a.speed(n) }, n ? `${n}x` : 'Pause'); this.topLive.push(() => b.classList.toggle('on', this.a.speed() === SPEEDS[i])); return b; });
     const xr = h('button', { title: 'See inside the units (V)', onclick: () => this.a.xray(!this.a.xray()) }, 'X-ray'); this.topLive.push(() => xr.classList.toggle('on', this.a.xray()));
+    const wk = h('button', { title: 'Switch between the blueprint and the site (Tab)', onclick: () => { this.a.walk(!this.a.walk()); (document.activeElement as HTMLElement)?.blur(); } }); this.topLive.push(() => { const t = this.a.walk() ? 'Blueprint' : 'Walk the site'; if (wk.textContent !== t) wk.textContent = t; wk.classList.toggle('on', this.a.walk()); });
     this.top.append(stat('Cash', () => [money(w().cash), w().cash < 0 ? 'bad' : '']), stat('Profit per day, now', () => [money(w().rate, true), w().rate < 0 ? 'bad' : 'ok']), stat('Time', () => [`Day ${Math.floor(w().day) + 1}, ${String(Math.floor(w().hour)).padStart(2, '0')}:00`]),
-      ...CRUDES.map(c => stat(c.name, () => [`$${w().crudePrice[c.id].toFixed(2)}`], true)), h('div', { className: 'gap' }), h('div', { className: 'set' }, ...speeds), h('div', { className: 'set' }, xr, h('button', { title: 'Where the money goes (F)', onclick: () => this.finance() }, 'Finances'), h('button', { onclick: () => this.menu() }, 'Menu')));
+      ...CRUDES.map(c => stat(c.name, () => [`$${w().crudePrice[c.id].toFixed(2)}`], true)), h('div', { className: 'gap' }), h('div', { className: 'set' }, ...speeds), h('div', { className: 'set' }, wk, xr, h('button', { title: 'Where the money goes (F)', onclick: () => this.finance() }, 'Finances'), h('button', { onclick: () => this.menu() }, 'Menu')));
   }
   private buildBar() {
-    const w = this.a.world(), cur = this.a.current(), key = [cur, [...w.unlocked].join(), w.sandbox, UNITS.map(u => w.cash >= u.cost).join()].join('|'); if (key === this.barKey) return; this.barKey = key;
-    this.bar.replaceChildren(...UNITS.map((u, i) => { const open = w.canBuild(u.type), k = '1234567890-='[i]; return h('button', { className: [cur === u.type ? 'on' : '', open ? '' : 'locked'].join(' '), disabled: !open || w.cash < u.cost, 'aria-label': `${u.name}, ${money(u.cost)}`, onclick: () => this.a.tool(cur === u.type ? null : u.type), onpointerenter: (e: PointerEvent) => this.hover(e.clientX, 0, [h('b', {}, `${u.name}, ${money(u.cost)}`), h('p', { className: 'soft' }, open ? u.blurb : 'Locked. Complete goals to unlock it.')], true), onpointerleave: () => this.hover(0, 0, null) }, h('img', { src: this.icons[u.type], alt: '' }), h('span', {}, u.name), k ? h('kbd', {}, k) : null); }));
+    const w = this.a.world(), cur = this.a.current(), next = w.goal === 0 && !w.sandbox && !cur ? coach(w).build : undefined, key = [cur, next, [...w.unlocked].join(), w.sandbox, UNITS.map(u => w.cash >= u.cost).join()].join('|'); if (key === this.barKey) return; this.barKey = key;
+    this.bar.replaceChildren(...UNITS.map((u, i) => { const open = w.canBuild(u.type), k = '1234567890-='[i]; return h('button', { className: [cur === u.type ? 'on' : '', open ? '' : 'locked', next === u.type ? 'next' : ''].join(' '), disabled: !open || w.cash < u.cost, 'aria-label': `${u.name}, ${money(u.cost)}`, onclick: () => this.a.tool(cur === u.type ? null : u.type), onpointerenter: (e: PointerEvent) => this.hover(e.clientX, 0, [h('b', {}, `${u.name}, ${money(u.cost)}`), h('p', { className: 'soft' }, open ? u.blurb : 'Locked. Complete goals to unlock it.')], true), onpointerleave: () => this.hover(0, 0, null) }, h('img', { src: this.icons[u.type], alt: '' }), h('span', {}, u.name), k ? h('kbd', {}, k) : null); }));
   }
   hover(x: number, y: number, kids: Kid[] | null, bar = false) { this.hoverBox.hidden = !kids; if (!kids) return; this.hoverBox.replaceChildren(...(kids.filter(Boolean) as Node[])); const s = this.hoverBox.style; s.left = `${Math.max(8, Math.min(innerWidth - 310, x + (bar ? -140 : 16)))}px`; if (bar) { s.top = 'auto'; s.bottom = '124px'; } else { s.bottom = 'auto'; s.top = `${Math.min(innerHeight - 110, y + 16)}px`; } }
   hint(t: string | null, bad = false) { this.tip.hidden = !t; if (t) { this.tip.textContent = t; this.tip.className = 'panel' + (bad ? ' warn' : ''); } }
@@ -90,12 +92,17 @@ export class UI {
     const w = this.a.world(), g = w.sandbox ? undefined : GOALS[w.goal], c = w.contract, key = [w.goal, c?.product, c?.accepted, c?.volume, w.sandbox].join('|');
     if (key !== this.goalKey) {
       this.goalKey = key; const kids: Kid[] = [h('h2', {}, g ? g.title : w.sandbox ? 'Free build' : 'All goals complete')];
-      const body = h('div', { className: 'body' }, g ? h('ol', {}, ...g.steps.map(s => h('li', {}, s))) : h('p', {}, w.sandbox ? 'Every unit is unlocked and there are no goals. Change anything.' : 'Keep improving the plant, or try the sandbox.'), g ? h('div', {}, h('div', { className: 'bar' }, h('i')), h('span', { className: 'soft' })) : null, g ? h('p', { className: 'soft' }, [g.reward ? `Reward ${money(g.reward)}` : '', g.unlock.length ? `unlocks ${g.unlock.map(u => unit(u).name).join(', ')}` : ''].filter(Boolean).join(', ')) : null);
+      const body = h('div', { className: 'body' }, g && w.goal === 0 ? h('div', { className: 'slot', id: 'coach' }, h('b', { className: 'ok' }, 'Do this next'), h('p')) : null, g ? h('ol', {}, ...g.steps.map(s => h('li', {}, s))) : h('p', {}, w.sandbox ? 'Every unit is unlocked and there are no goals. Change anything.' : 'Keep improving the plant, or try the sandbox.'), g ? h('div', {}, h('div', { className: 'bar' }, h('i')), h('span', { className: 'soft' })) : null, g ? h('p', { className: 'soft' }, [g.reward ? `Reward ${money(g.reward)}` : '', g.unlock.length ? `unlocks ${g.unlock.map(u => unit(u).name).join(', ')}` : ''].filter(Boolean).join(', ')) : null);
       if (c) body.append(h('div', { className: 'slot', id: 'contract' }, h('b', {}, `Contract: ${c.volume} kb of ${productById(c.product)!.name}`), h('p', { className: 'soft' }), c.accepted ? h('div', { className: 'bar ok' }, h('i')) : h('button', { className: 'main', style: 'margin-top:6px', onclick: () => { w.acceptContract(); this.goalKey = ''; } }, 'Accept'))); kids.push(body); this.goal.replaceChildren(...(kids.filter(Boolean) as Node[]));
     }
+    if (g && w.goal === 0) this.goal.querySelector('#coach p')!.textContent = coach(w).text;
     if (g) { (this.goal.querySelector('.bar i') as HTMLElement).style.width = `${Math.min(100, g.progress(w) * 100)}%`; this.goal.querySelector('.bar + .soft')!.textContent = g.count(w); }
     if (c) { const e = this.goal.querySelector('#contract')!; e.querySelector('p')!.textContent = c.accepted ? `${c.done.toFixed(0)} kb delivered, ${Math.max(0, c.due - w.day).toFixed(1)} days left, bonus ${money(c.bonus)}` : `Deliver in ${c.due} days for a ${money(c.bonus)} bonus. Missing it costs ${money(c.bonus * 0.3)}.`; const i = e.querySelector('.bar i') as HTMLElement | null; if (i) i.style.width = `${Math.min(100, (c.done / c.volume) * 100)}%`; }
   }
+  private hud = h('div', { id: 'hud' }, h('i', { id: 'cross' }), h('div', { id: 'aim' }), h('p', { id: 'walkkeys' }));
+  /** Swap between blueprint panels and the walking view. */
+  field(on: boolean) { document.body.classList.toggle('field', on); if (on) this.root.append(this.hud); else this.hud.remove(); }
+  aim(kids: Kid[] | null, keys: string) { this.hud.querySelector('#aim')!.replaceChildren(...((kids ?? []).filter(Boolean) as Node[])); const k = this.hud.querySelector('#walkkeys')!; if (k.textContent !== keys) k.textContent = keys; }
   private messages() { const w = this.a.world(), show = w.messages.filter(m => w.day - m.t < 0.5).slice(-4), key = show.map(m => m.t + m.text).join(); if (key === this.logKey) return; this.logKey = key; this.log.replaceChildren(...show.map(m => h('p', { className: m.level }, m.text))); }
   private open(title: string, ...kids: Kid[]) { this.close(); this.modal = h('div', { className: 'modal', onclick: (e: Event) => { if (e.target === this.modal) this.close(); } }, h('section', { className: 'panel', role: 'dialog', 'aria-label': title }, h('h2', {}, title, h('button', { 'aria-label': 'Close', onclick: () => this.close() }, '×')), h('div', { className: 'body' }, ...kids))); this.root.append(this.modal); (this.modal.querySelector('.body button') as HTMLElement | null)?.focus(); }
   close() { this.modal?.remove(); this.modal = null; }
@@ -103,9 +110,9 @@ export class UI {
   menu() {
     const go = (label: string, kind: string, cls = '') => h('button', { className: cls, onclick: () => { this.a.start(kind); this.close(); } }, label);
     this.open('Refinery Simulator', h('h1', {}, 'Build a refinery that makes money'), h('p', {}, 'Buy crude oil, separate it, upgrade the parts nobody wants, and blend fuels that meet the specification. Every unit follows real refining chemistry, so what works in the game works for the same reason in a real plant.'),
-      h('div', { className: 'acts' }, this.a.hasSave() ? go('Continue', 'continue', 'main') : null, go('New game', 'new', this.a.hasSave() ? '' : 'main'), go('Sandbox', 'sandbox'), go('Look at a simple refinery', 'simple'), go('Look at a complex refinery', 'complex')),
+      h('div', { className: 'acts' }, this.a.hasSave() ? go('Continue', 'continue', 'main') : null, go('New game', 'new', this.a.hasSave() ? '' : 'main'), go('Sandbox', 'sandbox'), go('Look at a simple refinery', 'simple'), go('Look at a complex refinery', 'complex'), go('Walk through a complex refinery', 'walk')),
       h('p', { className: 'soft' }, 'New game unlocks units step by step. Sandbox gives you every unit and plenty of cash. Your game saves in this browser.'),
-      h('div', { className: 'slot keys' }, ...([['Click ports', 'connect orange output to blue input'], ['Right-click', 'cancel, or put down a tool'], ['Drag', 'move the view (or W A S D)'], ['Wheel', 'zoom'], ['R', 'rotate a unit before placing it'], ['Del', 'remove what is selected'], ['V', 'X-ray view'], ['Space', 'pause'], ['F', 'finances'], ['1 to 9', 'pick a unit']] as const).map(([k, t]) => h('span', {}, h('b', {}, k), t))));
+      h('div', { className: 'slot keys' }, ...([['Click ports', 'connect orange output to blue input'], ['Right-click', 'cancel, or put down a tool'], ['Drag', 'move the view (or W A S D)'], ['Wheel', 'zoom'], ['R', 'rotate a unit before placing it'], ['Del', 'remove what is selected'], ['V', 'X-ray view'], ['Space', 'pause'], ['F', 'finances'], ['1 to 9', 'pick a unit'], ['Tab', 'walk the site, or return']] as const).map(([k, t]) => h('span', {}, h('b', {}, k), t))));
   }
   finance() {
     const w = this.a.world(), d = w.days.at(-1), crude = d ? -(d.crude ?? 0) : 0, op = d ? w.operating(d) : 0, sold = Object.entries(w.soldLast).sort((a, b) => b[1].money - a[1].money), kb = sold.reduce((a, [, v]) => a + v.v, 0);

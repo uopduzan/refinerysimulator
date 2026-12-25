@@ -8,7 +8,7 @@ const axis = (d: number) => (d % 2 === 0 ? H : VERT);
 
 export interface RouteQuery {
   w: number; h: number; start: Cell; startDir: number; end: Cell; endDir: number; a: string; b: string;
-  blocked: (x: number, y: number) => boolean; uses: (x: number, y: number) => Use[]; stub: (x: number, y: number) => string[];
+  blocked: (x: number, y: number) => boolean; uses: (x: number, y: number) => Use[]; stub: (x: number, y: number) => string[]; /** Tiles just in front of a connection point, where a turn would block it. */ front?: (x: number, y: number) => boolean;
 }
 /** The turn mask a path leaves on each tile. */
 export function masks(path: Cell[], startDir: number, endDir: number): number[] {
@@ -31,7 +31,8 @@ export function route(q: RouteQuery): Cell[] | null {
     const mask = axis(dIn) | axis(dOut); let c = dIn === dOut ? 0 : 0.7;
     for (const u of q.uses(x, y)) { if (u.a === q.a || u.b === q.b) continue; if (u.mask & mask) return -1; c += 1.5; }
     const st = q.stub(x, y);
-    if (st.length && !st.includes(q.a) && !st.includes(q.b)) { if (mask !== VERT && mask !== H) return -1; c += 1; }
+    if (st.length && !st.includes(q.a) && !st.includes(q.b)) { if (mask !== VERT && mask !== H) return -1; c += 4; }
+    if (dIn !== dOut && q.front?.(x, y)) c += 4;
     return c;
   };
   const est = (x: number, y: number) => Math.abs(x - q.end.x) + Math.abs(y - q.end.y);

@@ -1,6 +1,10 @@
 # Refinery Simulator: design and technical plan
 
-Status: a playable browser prototype exists. The player view is decided: overhead, factory-builder style.
+Status: a playable browser prototype exists, with two linked views: a blueprint you build in, and a
+full-size plant you walk through.
+
+**Target:** the players who love Factorio and Satisfactory, in a game only about oil refining, with
+better graphics than Satisfactory. Anyone should be able to start; experts should find real depth.
 
 - [PROTOTYPE.md](PROTOTYPE.md): what is built, how it plays, how it was tested, and what to try next
 - [DOMAIN.md](DOMAIN.md): the refining facts and numbers behind the game
@@ -73,23 +77,37 @@ seriously, as consequences to prevent and not as spectacle to trigger.
 The drilling book covers the step before a refinery. It is useful for crude-supply events and
 flavor, and could support an expansion, but adding drilling now would mean making two games.
 
-## 4. Player view
+## 4. Two views of one plant
 
-**Decided:** overhead view with a fixed angle, in the style of Factorio. You place units on a
-grid, connect outputs to inputs, and click anything to see and change it.
+| | Blueprint | On site |
+|---|---|---|
+| View | From above, like a process flow diagram (PFD) | First or third person, at full size |
+| You use it to | Build, pipe, control, and watch the whole plant | Explore, inspect, climb, and operate units up close |
+| Pipes | Colored lines that route themselves | Lines on overhead steel racks, with drops, valves, and utility lines |
+| Feels like | A PI Vision screen that you can build in | Being an operator on shift |
 
-What we borrow from factory games, and what is different here:
+There is one simulation. Both views draw it, so a change in either appears in the other at once.
 
-| Factorio | Refinery Simulator |
+**One recipe per unit.** Each unit has one parts list. The blueprint draws it simply, and the site
+draws the same parts at full size with ladders, platforms, handrails, burners, and nozzles.
+One blueprint tile is 6 meters.
+
+**Pipes become racks.** East-west lines run 5.4 m up and north-south lines 7.4 m up, so they can cross.
+Each end drops to a nozzle with a block valve.
+
+**What this adds over other factory games**
+
+| Factorio and Satisfactory | Refinery Simulator |
 |---|---|
 | Items are identical | Every stream has its own density, sulfur, octane, and boiling range |
 | Recipes are fixed | You set the cut points, temperatures, and blend proportions |
-| One input makes one product | One barrel of crude makes everything at once, and all of it needs somewhere to go |
+| One recipe makes a set output | One barrel makes everything at once, and all of it needs somewhere to go |
 | More throughput is better | Pushing a unit harder lowers its quality or its catalyst life |
+| You build where you stand, or you only look from above | You design on the drawing, then walk through what you designed |
 
-The third row creates the main puzzle. If one product backs up, the whole plant stops.
-
-Walking around in first person is left out. It could come later as an inspection mode.
+**Reasons to leave the blueprint.** Walking must be worth doing, or players will never do it. Candidates:
+find a leak or a failed pump, take a sample, light a furnace, open a bypass by hand, read a local
+gauge the blueprint does not show, or watch a new unit being built.
 
 ## 5. Technology
 
@@ -117,7 +135,22 @@ Walking around in first person is left out. It could come later as an inspection
 This game depends on a trustworthy simulation and clear panels more than on cinematic graphics.
 The third row matters most day to day: every change can be run and checked before you see it.
 
-The overhead view settles this choice. Photorealism or first-person walking would have favored **Unreal** or **Unity**.
+### This choice is open again
+
+That recommendation assumed no walking view. The target is now a walkable plant that looks better than
+Satisfactory, which is made in Unreal Engine. **For the final game I now recommend Unreal Engine 5.**
+
+| | Stay with Three.js | Move to Unreal Engine 5 |
+|---|---|---|
+| Can it look better than Satisfactory? | Unlikely | Yes, with enough art |
+| Steam and gamepad support | Weak | Mature |
+| What carries over | Everything | The design, the numbers, and the tests. The simulation is rewritten in C++ and checked against this one |
+| Who can run and test it | I can, in this workspace | Needs your PC, or another machine with a graphics card |
+| Speed of trying ideas | Fast | Slower |
+
+**Suggested path:** keep proving rules and ideas in this browser version, where changes are quick. Before
+making final art, build one crude unit in Unreal and compare them. The simulation has no graphics code,
+so it can move without a redesign.
 
 ### Checked in this workspace
 
@@ -139,7 +172,9 @@ The X-ray view makes the chemistry visible, so it is the signature feature.
 ```
 src/sim/      simulation, economy, goals, saves; runs without graphics
 src/render/   Three.js scene, unit models, shaders
+src/field/    the walkable site: full-size models, pipe racks, walking and climbing
 src/ui/       control panels
+prototypes/   the first blueprint model, frozen for reference and reuse
 tests/        simulation tests, a campaign playthrough, a browser playthrough
 desktop/      Electron and Steam (not started)
 assets/       Blender scripts and exported models (not started)
@@ -175,20 +210,25 @@ also leaves demand unproven. Test it early with a store page and a demo.
 
 Each one ends with something you can try, and a decision to continue or change course.
 
-1. **Overhead prototype. Built.** Fourteen units, six goals, a market, and saves, in the browser.
-   *Done when:* you have played it and we agree the decisions are interesting.
-2. **Steam test.** Package it as a Windows app.
-   *Done when:* it runs smoothly on your PC and the Steam overlay works.
-3. **Playable slice.** Sound, Blender models, a guided first ten minutes, and maintenance.
-   *Done when:* someone who knows nothing about refining can turn a profit.
-4. **Demo and store page.**
-5. **Full campaign**, then release.
+1. **Blueprint prototype. Built.** Kept unchanged in `prototypes/blueprint-v1`.
+2. **Walkable prototype. Built.** The same plant in first or third person.
+   *Done when:* you have walked it and we agree the two views belong together.
+3. **A reason to walk.** Two or three on-site jobs, plus sound.
+   *Done when:* you go down to the site because you want to.
+4. **Engine test.** One crude unit in Unreal, on your PC, next to this version.
+   *Done when:* we choose the engine for good.
+5. **Playable slice** in the chosen engine, with final-quality art for the first few units.
+6. **Demo and store page**, then the **full campaign** and release.
 
 ## 9. Decisions
 
 | Question | Answer |
 |---|---|
-| Player view | Overhead, factory-builder style |
-| Audience | Open. The prototype assumes an accessible game with real chemistry, not operator training |
-| Pipes | Open. The prototype routes them for you; the alternative is laying each tile by hand |
-| Pace | Open. One day lasts 60 seconds at normal speed |
+| Player view | Both: build in the blueprint, walk on site |
+| Audience | Open to anyone, with the depth Factorio and Satisfactory players want |
+| Pipes in the blueprint | Route themselves |
+| First model | Kept forever as its own copy |
+| Engine for the final game | Open. Unreal Engine 5 recommended |
+| Building on site | Open. The prototype builds only in the blueprint |
+| Construction | Open. Units appear at once; they could be built over time by crews |
+| What walking is for | Open. See section 4 |

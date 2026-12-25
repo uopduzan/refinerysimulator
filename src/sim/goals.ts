@@ -7,7 +7,7 @@ const best = (w: World) => Math.max(0, ...w.days.map(d => w.operating(d)));
 const profit = (n: number) => ({ progress: (w: World) => best(w) / n, count: (w: World) => `Best day so far $${best(w).toFixed(0)}k of $${n}k` });
 
 export const GOALS: Goal[] = [
-  { title: 'Process your first crude', steps: ['Build a Crude terminal and a Crude unit to its right.', 'Click the terminal’s orange output, then the crude unit’s blue input.', 'Connect each crude unit output to its own Sales dock. Send Gas to a Flare or a dock.'], reward: 300, unlock: [],
+  { title: 'Process your first crude', steps: ['Bring in crude oil and boil it apart in a Crude unit.', 'Give every product somewhere to go.'], reward: 300, unlock: [],
     progress: w => Object.entries(w.stats.sold).filter(([k]) => k !== 'slop').reduce((a, [, v]) => a + v, 0) / 20, count: w => `${Math.min(20, Object.values(w.stats.sold).reduce((a, v) => a + v, 0)).toFixed(0)} of 20 kb sold` },
   { title: 'Sell 25 kb of jet fuel', steps: ['Jet comes from the Kerosene output.', 'Select the crude unit and move its cut points to widen the kerosene cut.', 'Go too wide and the jet fails its specification.'], reward: 600, unlock: ['reformer', 'blender'], ...sold('jet', 25) },
   { title: 'Sell 25 kb of Gasoline 87', steps: ['Send Naphtha to a Reformer to raise its octane.', 'Mix Reformate with some Light naphtha in a Blender.', 'Watch the octane in the blender panel. Send the blend to a dock.'], reward: 900, unlock: ['hydrotreater', 'sulfur', 'gasplant', 'h2plant'], ...sold('gasoline', 25) },

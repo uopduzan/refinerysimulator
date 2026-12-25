@@ -1,5 +1,7 @@
 import './ui/style.css';
+import { Field } from './field/field';
 import { Scene } from './render/scene';
+import { coach } from './sim/coach';
 import { complex, simple } from './sim/scenarios';
 import { describe } from './sim/material';
 import { UNITS, unit } from './sim/units';
@@ -15,13 +17,33 @@ const mouse = { x: 0, y: 0, over: false }, keys = new Set<string>();
 
 const select = (s: Machine | Link | null) => { sel = s; ui.inspect(s); };
 const setTool = (t: string | null) => { tool = t; from = null; scene.portState.from = undefined; scene.showPath(null); if (t) select(null); refresh(); };
+let field: Field | null = null, walking = false, jump = false, look: { x: number; y: number } | null = null;
 const ui = new UI({
-  world: () => world, select, tool: setTool, focus: m => { scene.focus.set(m.x + 2, 0, m.y + 2); scene.pan(0, 0); select(m); }, current: () => tool, selection: () => sel, remove, refresh,
-  speed: n => { if (n !== undefined) { if (n) last = n; speed = n; } return speed; }, xray: v => { if (v !== undefined) scene.xray = v; return scene.xray; },
+  walk: v => { if (v !== undefined && v !== walking) setWalk(v); return walking; },
+  world: () => world, select, tool: setTool, focus: m => { if (walking) { field!.spawn(world, m); select(m); return; } scene.focus.set(m.x + 2, 0, m.y + 2); scene.pan(0, 0); select(m); }, current: () => tool, selection: () => sel, remove, refresh,
+  speed: n => { if (n !== undefined) { if (n) last = n; speed = n; } return speed; }, xray: v => { if (v !== undefined) { scene.xray = v; if (field) field.xray = v; } return scene.xray; },
   hasSave: () => !!store.get(), start,
 }, scene.icons());
 
+const fade = document.getElementById('fade')!, locked = () => document.pointerLockElement === canvas;
+const lock = () => { try { Promise.resolve(canvas.requestPointerLock()).catch(() => { /* dragging still turns the view */ }); } catch { /* dragging still turns the view */ } };
+/** Step down into the plant, or back up to the blueprint. Both draw the same running world. */
+function setWalk(on: boolean) {
+  setTool(null); walking = on; keys.clear(); fade.classList.add('on');
+  setTimeout(() => { if (walking !== on) return; if (on) { field ??= new Field(scene.renderer); field.xray = scene.xray; field.spawn(world, sel && !('path' in sel) ? sel : null, { x: scene.focus.x, y: scene.focus.z }); lock(); } else { if (locked()) document.exitPointerLock(); if (field) { const t = field.tile(); scene.focus.set(t.x, 0, t.y); scene.pan(0, 0); } } ui.field(on); shown = on; canvas.style.cursor = on ? 'none' : 'default'; fade.classList.remove('on'); }, 230);
+}
+let shown = false;
+const typing = () => document.activeElement?.tagName === 'INPUT';
+function walkFrame(dt: number, now: number) {
+  const f = field!, k = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0), inp = ui.busy ? { fwd: 0, side: 0, run: false, jump: false } : { fwd: k('w', 'arrowup') - k('s', 'arrowdown'), side: k('d', 'arrowright') - k('a', 'arrowleft'), run: keys.has('shift'), jump }; jump = false;
+  f.frame(world, dt, ui.busy ? 0 : speed, inp, sel);
+  if (now - uiAt > 160) {
+    const t = f.aim(), lad = !f.body.climbing && f.body.nearLadder(f.site), tips = f.body.climbing ? 'W climbs, S goes down, Space steps onto a platform' : `${lad ? 'E climbs the ladder.  ' : ''}WASD walk, Shift run, Space jump, C first or third person, V X-ray, Tab blueprint${locked() ? '' : '.  Click to look around'}`;
+    ui.aim(!t ? null : 'path' in t ? [h('b', {}, describe(t.sample).name), h('p', {}, `${t.flow.toFixed(1)} kb/d to the ${unit(world.byId(t.b).type).name}`), h('p', {}, 'E opens controls')] : [h('b', {}, unit(t.type).name), h('p', { className: t.level }, t.text), lad ? null : h('p', {}, 'E opens controls')], tips);
+  }
+}
 function start(kind: string) {
+  if (kind === 'walk') { start('complex'); setWalk(true); return; } if (walking) setWalk(false);
   viewing = kind === 'simple' || kind === 'complex';
   if (kind === 'continue') { try { world = World.load(store.get()!); } catch { world = new World(); world.say('Your save could not be opened, so this is a new game.', 'warn'); } }
   else if (kind === 'simple') world = simple().w; else if (kind === 'complex') world = complex().w;
@@ -56,21 +78,25 @@ function click(keep: boolean) {
 function cancel() { if (from) { from = null; scene.portState.from = undefined; scene.showPath(null); } else if (tool) setTool(null); else select(null); refresh(); }
 
 let drag: { x: number; y: number; moved: boolean; button: number } | null = null;
-canvas.addEventListener('pointerdown', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = true; drag = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = dirty = true; if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true; if (drag.moved) { const k = scene.zoom / innerHeight; scene.pan(-dx * k, -dy * k * 1.215); drag.x = e.clientX; drag.y = e.clientY; } } });
-canvas.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; refresh(); if (d.button === 2) cancel(); else if (d.button === 0) click(e.shiftKey); });
-canvas.addEventListener('pointerleave', () => { mouse.over = false; refresh(); }); canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('wheel', e => { e.preventDefault(); const a = scene.pick(e.clientX, e.clientY); scene.setZoom(scene.zoom * Math.exp(Math.sign(e.deltaY) * Math.min(0.22, Math.abs(e.deltaY) * 0.0016))); const b = scene.pick(e.clientX, e.clientY); scene.pan(a.x - b.x, a.y - b.y); }, { passive: false });
+canvas.addEventListener('pointerdown', e => { if (walking) { look = { x: e.clientX, y: e.clientY }; if (!locked()) lock(); return; } mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = true; drag = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => { if (walking) { if (field && (locked() || look)) { const dx = locked() ? e.movementX : e.clientX - look!.x, dy = locked() ? e.movementY : e.clientY - look!.y, k = locked() ? 0.0022 : 0.005; if (look) look = { x: e.clientX, y: e.clientY }; field.body.yaw -= dx * k; field.body.pitch = Math.max(-1.45, Math.min(1.45, field.body.pitch - dy * k)); } return; } mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = dirty = true; if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true; if (drag.moved) { const k = scene.zoom / innerHeight; scene.pan(-dx * k, -dy * k * 1.215); drag.x = e.clientX; drag.y = e.clientY; } } });
+canvas.addEventListener('pointerup', e => { look = null; if (walking) return; const d = drag; drag = null; if (!d || d.moved) return; refresh(); if (d.button === 2) cancel(); else if (d.button === 0) click(e.shiftKey); });
+canvas.addEventListener('pointerleave', () => { if (walking) return; mouse.over = false; refresh(); }); canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('wheel', e => { e.preventDefault(); if (walking) return; const a = scene.pick(e.clientX, e.clientY); scene.setZoom(scene.zoom * Math.exp(Math.sign(e.deltaY) * Math.min(0.22, Math.abs(e.deltaY) * 0.0016))); const b = scene.pick(e.clientX, e.clientY); scene.pan(a.x - b.x, a.y - b.y); }, { passive: false });
 addEventListener('resize', () => scene.resize()); addEventListener('blur', () => keys.clear());
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('keydown', e => {
-  const k = e.key.toLowerCase(); if (ui.busy) { if (k === 'escape') ui.close(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const field = document.activeElement?.tagName === 'INPUT'; keys.add(k);
-  if (k === ' ') { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); speed = speed ? 0 : last; } else if (k === 'escape') cancel(); else if (k === 'r' && tool) { rot = (rot + 1) % 4; refresh(); } else if (k === 'delete' || k === 'x') remove(); else if (k === 'v') scene.xray = !scene.xray; else if (k === 'f') ui.finance(); else if (!field) { const i = '1234567890-='.indexOf(k), u = i >= 0 ? UNITS[i] : null; if (u && world.canBuild(u.type) && world.cash >= u.cost) setTool(u.type); }
+  const k = e.key.toLowerCase(); if (ui.busy) { if (k === 'escape') ui.close(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const field_ = typing(); keys.add(k); if (k === 'tab') { e.preventDefault(); setWalk(!walking); return; }
+  if (walking && field) { if (k === ' ') { e.preventDefault(); jump = true; } else if (k === 'c') field.third = !field.third; else if (k === 'e') { const l = !field.body.climbing && field.body.nearLadder(field.site), t = field.aim(); if (l) field.body.grab(l); else if (t) { select(t); if (locked()) document.exitPointerLock(); canvas.style.cursor = 'default'; } } else if (k === 'v') ui_xray(); else if (k === 'f') { if (locked()) document.exitPointerLock(); ui.finance(); } else if (k === 'escape') select(null); return; }
+  if (k === ' ') { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); speed = speed ? 0 : last; } else if (k === 'escape') cancel(); else if (k === 'r' && tool) { rot = (rot + 1) % 4; refresh(); } else if (k === 'delete' || k === 'x') remove(); else if (k === 'v') scene.xray = !scene.xray; else if (k === 'f') ui.finance(); else if (!field_) { const i = '1234567890-='.indexOf(k), u = i >= 0 ? UNITS[i] : null; if (u && world.canBuild(u.type) && world.cash >= u.cost) setTool(u.type); }
 });
 
+const ui_xray = () => { scene.xray = !scene.xray; if (field) field.xray = scene.xray; };
 let prev = performance.now(), owed = 0, uiAt = 0, saveAt = prev;
 function loop(now: number) {
   const dt = Math.min(0.1, (now - prev) / 1000); prev = now; if (!ui.busy) { owed += dt * speed * TICKS_PER_DAY / SECONDS_PER_DAY; const until = performance.now() + 14; while (owed >= 1) { world.step(); owed--; if (performance.now() > until) { owed = 0; break; } } }
+  if (shown && field) { walkFrame(dt, now); if (now - uiAt > 160) { uiAt = now; ui.tick(); } if (now - saveAt > 10000) { saveAt = now; if (!viewing && world.machines.length) store.set(world.save()); } requestAnimationFrame(loop); return; }
+  const c = world.goal === 0 && !world.sandbox ? coach(world) : null; scene.portState.hint = c?.ports ? new Set(c.ports) : undefined;
   const s = scene.zoom * dt * 0.75; if (keys.size && !ui.busy) scene.pan(((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0)) * s, ((keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0)) * s);
   scene.frame(world, dt, ui.busy ? 0 : speed, sel); ui.drawBadges(world, m => { const z = world.size(unit(m.type), m.rot); return scene.project(m.x + z.w / 2, 0, m.y + z.h + 0.1); }, scene.zoom < 48);
   if (dirty && !drag) { dirty = false; refresh(); }
@@ -79,5 +105,5 @@ function loop(now: number) {
 }
 addEventListener('pagehide', () => { if (!viewing && world.machines.length) store.set(world.save()); });
 /** Used by the browser tests. */
-(window as any).game = { get world() { return world; }, scene, start, ui, run: (days: number) => { for (let i = 0; i < days * TICKS_PER_DAY; i++) world.step(); }, select };
+(window as any).game = { get world() { return world; }, get field() { return field; }, walk: setWalk, scene, start, ui, run: (days: number) => { for (let i = 0; i < days * TICKS_PER_DAY; i++) world.step(); }, select };
 ui.menu(); requestAnimationFrame(loop);

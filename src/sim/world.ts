@@ -95,7 +95,18 @@ export class World {
     if (type === 'dock') { m.set.product = ''; m.set.auto = true; m.ins[0].cap = 4; }
     if (type === 'tank') { m.outs[0] = m.ins[0] = { m: empty(), cap: 150 }; m.set.open = true; }
     this.machines.push(m); this.cash -= def.cost; this.today.build = (this.today.build ?? 0) - def.cost; this.version++;
+    this.clearPorts(m);
     return m;
+  }
+  /** Pipes that cross a new unit's connection points move out of the way. */
+  private clearPorts(m: Machine) {
+    const D = [[1, 0], [0, 1], [-1, 0], [0, -1]], spots = this.portsAt(m).flatMap(p => [{ x: p.x, y: p.y }, { x: p.x + D[p.dir][0], y: p.y + D[p.dir][1] }]);
+    for (const l of this.links.filter(l => l.path.some(c => spots.some(p => p.x === c.x && p.y === c.y)))) {
+      const a = this.portsAt(this.byId(l.a)).find(p => p.out && p.index === l.ap)!, b = this.portsAt(this.byId(l.b)).find(p => !p.out && p.index === l.bp)!, all = this.links;
+      this.links = all.filter(x => x !== l); const path = this.plan(a, b); this.links = all;
+      if (typeof path === 'string') continue;
+      const cost = (path.length - l.path.length) * PIPE_COST; this.cash -= cost; this.today.build = (this.today.build ?? 0) - cost; l.path = path; l.id = this.nextId++;
+    }
   }
   /** 80% of a unit's cost comes back; pipes are refunded in full. */
   remove(m: Machine) {
@@ -120,9 +131,10 @@ export class World {
     if (b.def.gas && !a.def.gas && a.machine.type !== 'tank') return `${b.def.name} needs gas, and this pipe carries liquid`;
     const uses = new Map<number, Use[]>(), stubs = new Map<number, string[]>(), solid = new Set<number>(), k = (x: number, y: number) => y * W + x;
     for (const l of this.links) { const ms = this.linkMask(l); l.path.forEach((c, i) => { const key = k(c.x, c.y); (uses.get(key) ?? uses.set(key, []).get(key)!).push({ link: l.id, mask: ms[i], a: `${l.a}o${l.ap}`, b: `${l.b}i${l.bp}` }); }); }
-    for (const p of this.ports()) { const key = k(p.x, p.y); (stubs.get(key) ?? stubs.set(key, []).get(key)!).push(p.key); }
+    const fronts = new Set<number>(), D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    for (const p of this.ports()) { if (p.key !== a.key && p.key !== b.key) fronts.add(k(p.x + D[p.dir][0], p.y + D[p.dir][1])); const key = k(p.x, p.y); (stubs.get(key) ?? stubs.set(key, []).get(key)!).push(p.key); }
     for (const m of this.machines) { const s = this.size(unit(m.type), m.rot); for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) solid.add(k(m.x + x, m.y + y)); }
-    return route({ w: W, h: HT, start: a, startDir: a.dir, end: b, endDir: (b.dir + 2) % 4, a: a.key, b: b.key, blocked: (x, y) => solid.has(k(x, y)), uses: (x, y) => uses.get(k(x, y)) ?? [], stub: (x, y) => stubs.get(k(x, y)) ?? [] }) ?? 'No room for a pipe. Clear some space';
+    return route({ w: W, h: HT, start: a, startDir: a.dir, end: b, endDir: (b.dir + 2) % 4, a: a.key, b: b.key, blocked: (x, y) => solid.has(k(x, y)), uses: (x, y) => uses.get(k(x, y)) ?? [], stub: (x, y) => stubs.get(k(x, y)) ?? [], front: (x, y) => fronts.has(k(x, y)) }) ?? 'No room for a pipe. Clear some space';
   }
   connect(a: Port, b: Port): Link | string {
     const path = this.plan(a, b); if (typeof path === 'string') return path;

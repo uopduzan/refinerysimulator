@@ -1,9 +1,12 @@
 # Refinery Simulator
 
-A factory-building game about running an oil refinery, seen from above. Buy crude, place units,
-pipe them together, and blend fuels that meet the specification. Planned for Steam.
+A factory-building game about running an oil refinery. Design the plant on a blueprint, then walk
+through it at full size. Buy crude, pipe units together, and blend fuels that meet the specification.
+Planned for Steam.
 
-![A complex refinery in the prototype](docs/images/complex-refinery.png)
+![The blueprint view](docs/images/complex-refinery.png)
+
+![The same plant on site](docs/images/on-site-day.png)
 
 ## Play the prototype
 
@@ -32,6 +35,9 @@ browser with WebGL2.
 | V | X-ray view |
 | Space | Pause |
 | F | Finances |
+| Tab | Switch between the blueprint and the site |
+
+On site: W A S D to walk, Shift to run, Space to jump, E to climb or open controls, C for first or third person.
 
 ## Test
 
@@ -49,4 +55,5 @@ The browser test needs Playwright with Chromium, which is not in `package.json`.
 
 - [Design and technical plan](docs/DESIGN.md)
 - [Prototype notes and playtest questions](docs/PROTOTYPE.md)
+- [The first blueprint model, frozen](prototypes/blueprint-v1/README.md)
 - [Refining facts and numbers](docs/DOMAIN.md)
