@@ -92,7 +92,7 @@ class Kit:
 
     def lathe(self, prof, origin, axis, color, cls=PAINT, seg=None, wear=0., crease=32., arc=(0, 360)):
         """Spin a profile of (radius, height) around an axis. Sharp corners split; gentle ones stay smooth."""
-        prof = [np.asarray(q, float) for q in prof]; o = np.asarray(origin, float); d = unit(np.asarray(axis, float)); u, w = basis(d)
+        prof = [np.asarray(q, float) for q in prof]; prof = [prof[0]] + [b for a, b in zip(prof, prof[1:]) if np.linalg.norm(b - a) > 1e-6]; o = np.asarray(origin, float); d = unit(np.asarray(axis, float)); u, w = basis(d)
         if abs(d[2]) > .999: u, w = V(1, 0, 0), V(0, 1, 0) * np.sign(d[2])
         sg = seg or self.seg(max(q[0] for q in prof)); t = np.radians(np.linspace(arc[0], arc[1], sg + 1)); ring = np.outer(np.cos(t), u) + np.outer(np.sin(t), w); R = max(q[0] for q in prof)
         dirs = [unit(prof[i + 1] - prof[i]) for i in range(len(prof) - 1)]; nrm = [V(e[1], -e[0]) for e in dirs]

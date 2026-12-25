@@ -1,12 +1,13 @@
-// Compress assets/build/*.glb into assets/models/ with meshopt. Run: npm run models
-import { readdirSync, mkdirSync, statSync } from 'fs';
+// Compress assets/build/*.glb into assets/models/*.glbz (meshopt, then gzip). Run: npm run models [-- unit names]
+import { readdirSync, mkdirSync, statSync, writeFileSync } from 'fs';
+import { gzipSync } from 'zlib';
 import { NodeIO } from '@gltf-transform/core';
 import { EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const here = new URL('.', import.meta.url).pathname, io = new NodeIO().registerExtensions([EXTMeshoptCompression, KHRMeshQuantization]).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 mkdirSync(here + 'models', { recursive: true });
-for (const f of readdirSync(here + 'build').filter(f => f.endsWith('.glb'))) {
+for (const f of readdirSync(here + 'build').filter(f => f.endsWith('.glb') && (process.argv.length < 3 || process.argv.includes(f.slice(0, -4))))) {
   const doc = await io.read(here + 'build/' + f), done = new Set();
   // Reorder so the GPU reuses vertices and neighbouring data compresses well.
   for (const mesh of doc.getRoot().listMeshes()) for (const p of mesh.listPrimitives()) {
@@ -15,5 +16,5 @@ for (const f of readdirSync(here + 'build').filter(f => f.endsWith('.glb'))) {
     for (const s of p.listSemantics()) { const at = p.getAttribute(s), k = at.getElementSize(), src = at.getArray(), dst = new src.constructor(n * k); for (let i = 0; i < remap.length; i++) if (remap[i] !== 0xffffffff) for (let j = 0; j < k; j++) dst[remap[i] * k + j] = src[i * k + j]; at.setArray(dst); }
   }
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
-  await io.write(here + 'models/' + f, doc); console.log(f, (statSync(here + 'build/' + f).size / 1e6).toFixed(1), '->', (statSync(here + 'models/' + f).size / 1e6).toFixed(2), 'MB');
+  const z = gzipSync(await io.writeBinary(doc), { level: 9 }); writeFileSync(here + 'models/' + f + 'z', z); console.log(f, (statSync(here + 'build/' + f).size / 1e6).toFixed(1), '->', (z.length / 1e6).toFixed(2), 'MB');
 }

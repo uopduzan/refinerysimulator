@@ -4,13 +4,14 @@
  * and the wear, dirt, and panel seams are computed in the shader, so there are no texture files.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import cdu from '../../assets/models/cdu.glb?url';
 import type { Core, Model } from './models';
 import { shared } from './shaders';
 
-const FILES: Record<string, string> = { cdu };
+/** Every file in assets/models, by unit type. */
+const FILES = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/models/*.glbz', { query: '?url', import: 'default', eager: true })).map(([p, url]) => [p.slice(p.lastIndexOf('/') + 1, -5), url]));
 export const heroes = new Map<string, Model>();
 
 async function bytes(url: string) {
@@ -25,15 +26,23 @@ function geometry(mesh: THREE.Mesh) {
   for (const [name, from] of [['normal', 'normal'], ['uv', 'uv'], ['color', 'color'], ['surf', '_surf']]) g.setAttribute(name, src.attributes[from]);
   g.computeBoundingSphere(); g.computeBoundingBox(); return g;
 }
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+/** Unpack one model file: gzip around a compressed glTF. */
+export async function readHero(file: ArrayBuffer): Promise<Model> {
+  const glb = await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), { scene } = await loader.parseAsync(glb, ''), x = scene.userData as Pick<Model, 'cores' | 'stacks' | 'lamps' | 'top' | 'flare'>;
+  const lods = [0, 1, 2].map(i => geometry(scene.getObjectByName(`lod${i}`) as THREE.Mesh)); return { geo: lods[1], lods, cores: x.cores, stacks: x.stacks, lamps: x.lamps, top: x.top, flare: x.flare };
+}
 /** Load every detailed model. A unit whose file fails to load keeps its simple shape. */
 export async function loadHeroes() {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   await Promise.all(Object.entries(FILES).map(async ([type, url]) => {
-    try {
-      const { scene } = await loader.parseAsync(await bytes(url), ''), x = scene.userData as { cores: Core[]; stacks: Model['stacks']; lamps: Model['lamps']; top: number }, lods = [0, 1, 2].map(i => geometry(scene.getObjectByName(`lod${i}`) as THREE.Mesh));
-      heroes.set(type, { geo: lods[1], lods, cores: x.cores, stacks: x.stacks, lamps: x.lamps, top: x.top });
-    } catch (e) { console.warn(`Model for ${type} could not be loaded`, e); }
+    try { heroes.set(type, await readHero(await bytes(url))); } catch (e) { console.warn(`Model for ${type} could not be loaded`, e); }
   }));
+}
+/** Floating roof of a tank, in tiles. The game slides it up and down with the level. */
+export function tankRoof() {
+  const r = 1.238, p = [[0, 0.03], [r * 0.82, 0.012], [r * 0.83, 0.05], [r * 0.985, 0.06], [r, 0.03], [r, -0.03]].map(q => new THREE.Vector2(...(q as [number, number]))).reverse(), parts: THREE.BufferGeometry[] = [new THREE.LatheGeometry(p, 72)];
+  for (let i = 0; i < 12; i++) parts.push(new THREE.BoxGeometry(r * 0.8, 0.018, 0.02).translate(r * 0.42, 0.035, 0).rotateY((i * Math.PI) / 6)); for (let i = 0; i < 16; i++) parts.push(new THREE.CylinderGeometry(0.018, 0.018, 0.1, 6).translate(r * 0.9, 0.09, 0).rotateY((i * Math.PI) / 8)); parts.push(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 16).translate(0.35, 0.05, 0.3));
+  return mergeGeometries(parts)!;
 }
 /** Pick a detail level from how many screen pixels one tile covers. */
 export const lodFor = (pxPerTile: number) => (pxPerTile > 62 ? 0 : pxPerTile > 30 ? 1 : 2);
@@ -65,16 +74,16 @@ export function heroMaterial(m: Model): HeroMaterial {
       uniform float uTime,uDay,uRun,uWet; uniform vec3 uLamp[${MAX_LAMPS}]; uniform int uLamps; varying vec3 vP,vNo; varying vec2 vM,vW; flat varying float vC; ${NOISE}
       float sRough,sMetal,sBump; vec3 sGlow;
       void surface(inout vec3 c){
-        int k=int(vC+.5); float ao=vW.x, wear=vW.y, up=max(0.,normalize(vNo).y), wall=1.-abs(normalize(vNo).y);
+        int k=int(vC+.5); float ao=k==2?mix(vW.x,1.,.45):vW.x, wear=vW.y, up=max(0.,normalize(vNo).y), wall=1.-abs(normalize(vNo).y);
         float big=f3(vP*.35), mid=f3(vP*1.7+11.), px=length(fwidth(vP)), fine=mix(n3(vP*22.),.5,smoothstep(.02,.09,px));
         float run=smoothstep(.52,.86,f3(vec3(vP.x*2.6,vP.y*.16,vP.z*2.6)))*wall; /* rain streaks */
         vec3 rust=mix(vec3(.17,.055,.018),vec3(.33,.13,.04),mid); float damage=0.; sRough=.5; sMetal=0.; sBump=0.; sGlow=vec3(0.);
-        if(k==0){ sRough=.42+.2*mid; c*=.9+.2*mid; damage=smoothstep(.68,.84,mid+wear*.24+(1.-ao)*.10); }
+        if(k==0){ sRough=.42+.2*mid; c*=.9+.2*mid; damage=smoothstep(.72,.90,mid*.8+fine*.12+wear*.24+run*.12+(1.-ao)*.12)*.9; }
         else if(k==1){ /* aluminium jacket over insulation: overlapping sheets with bands */
           vec2 g=vec2(vM.x/2.4+floor(vM.y/1.02)*.5,vM.y/1.02); float id=h13(vec3(floor(g),3.)), band=seam(g.y,.02), lap=seam(g.x,.008);
           c*=.86+.16*id+.10*(fine-.5); sMetal=.5; c*=1.12; sRough=.36+.09*id+.18*mid; c*=1.-.34*band-.2*lap; sBump=-(band+lap)*.012+(n3(vP*1.3+id*9.)-.5)*.02; c=mix(c,c*vec3(.62,.56,.48),run*.65); }
         else if(k==2){ /* open bar grating */
-          vec2 g=abs(vNo.y)>.5?vP.xz:vM; float bar=max(seam(g.x*7.,.2),seam(g.y*2.2,.06)); c*=mix(.38,1.15,bar); sMetal=.6; sRough=.5; damage=smoothstep(.66,.85,mid)*.6; }
+          vec2 g=abs(vNo.y)>.5?vP.xz:vM; float bar=max(seam(g.x*7.,.2),seam(g.y*2.2,.06)); c*=mix(.5,1.3,bar); sMetal=.6; sRough=.5; damage=smoothstep(.66,.85,mid)*.6; }
         else if(k==3){ c*=.62+.55*big+.16*(fine-.5); sRough=.92; float crack=seam(vP.x/6.+.5,.0035)+seam(vP.z/6.+.5,.0035); c*=1.-.55*min(1.,crack)*step(.7,up);
           float oil=smoothstep(.58,.78,f3(vP*.42+50.))*up; c=mix(c,vec3(.035,.03,.026),oil*.62); sRough=mix(sRough,.42,oil); c=mix(c,c*vec3(.55,.42,.32),run*.6); sBump=(fine-.5)*.01; }
         else if(k==4){ sMetal=.7; sRough=.40+.25*n3(vP*9.); c*=.82+.3*n3(vP*7.); damage=smoothstep(.68,.88,mid+wear*.12+(1.-ao)*.1)*.8; }
@@ -95,7 +104,7 @@ export function heroMaterial(m: Model): HeroMaterial {
       .replace('#include <normal_fragment_maps>', /* glsl */`{ vec3 q=-vViewPosition, dx=dFdx(q), dy=dFdy(q), r1=cross(dy,normal), r2=cross(normal,dx); float det=dot(dx,r1); vec2 dh=vec2(dFdx(sBump),dFdy(sBump))/8.; float lim=length(dx)+length(dy);
         dh=clamp(dh,-lim*.35,lim*.35); normal=normalize(abs(det)*normal-sign(det)*(dh.x*r1+dh.y*r2)); }`)
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=sGlow;')
-      .replace('#include <aomap_fragment>', /* glsl */`{ float ao=vW.x; reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=clamp(pow(ao+.15,1.5),0.,1.); reflectedLight.directDiffuse*=mix(.72,1.,ao); reflectedLight.directSpecular*=mix(.4,1.,ao);
+      .replace('#include <aomap_fragment>', /* glsl */`{ float ao=vW.x; if(vC>1.5&&vC<2.5) ao=mix(ao,1.,.45); reflectedLight.indirectDiffuse*=ao; reflectedLight.indirectSpecular*=clamp(pow(ao+.15,1.5),0.,1.); reflectedLight.directDiffuse*=mix(.72,1.,ao); reflectedLight.directSpecular*=mix(.4,1.,ao);
         if(uDay<.98){ vec3 sum=vec3(0.), n=normalize(vNo); for(int i=0;i<uLamps;i++){ vec3 d=uLamp[i]*8.-vP; float l2=dot(d,d); sum+=vec3(1.,.66,.34)*max(0.,dot(n,d)/sqrt(l2)*.8+.2)/(1.+l2*.13); }
           reflectedLight.indirectDiffuse+=sum*(1.-uDay)*2.3*mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.33))),.2)*mix(.35,1.,ao); } }`);
   };

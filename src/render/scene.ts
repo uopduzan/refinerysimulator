@@ -4,7 +4,7 @@ import { describe, vol } from '../sim/material';
 import { Cell } from '../sim/route';
 import { UNITS, unit } from '../sim/units';
 import { HT, Link, Machine, Port, W, World } from '../sim/world';
-import { HeroMaterial, heroMaterial, lodFor, skyEnvironment } from './hero';
+import { HeroMaterial, heroMaterial, lodFor, skyEnvironment, tankRoof } from './hero';
 import { sunlight } from './light';
 import { Model, model } from './models';
 import { coreMaterial, flameMaterial, glowMaterial, groundMaterial, pipeMaterial, plumeMaterial, shared } from './shaders';
@@ -62,7 +62,7 @@ export class Scene {
     const mo = model(m.type), group = new THREE.Group(), hero = mo.lods && heroMaterial(mo), body = new THREE.Mesh(mo.geo, hero?.material ?? this.solid), pick = mo.lods ? new THREE.Mesh(mo.lods[2]) : body; body.castShadow = body.receiveShadow = true; group.add(body); if (pick !== body) { pick.visible = false; group.add(pick); } this.place(group, m.type, m.x, m.y, m.rot); group.updateMatrixWorld(true);
     const cores = mo.cores.map(c => { const me = new THREE.Mesh(new THREE.CylinderGeometry(c.r, c.r, c.h, 22), coreMaterial(c.hot, c.cool)); me.position.set(c.x, c.y, c.z); if (c.lying) me.rotation.z = Math.PI / 2; me.visible = false; group.add(me); return me; });
     const v: MView = { group, body, cores, model: mo, hero, pick };
-    if (m.type === 'tank') { v.roof = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.22, 0.07, 36), new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 })); v.roof.receiveShadow = true; group.add(v.roof); }
+    if (m.type === 'tank') { v.roof = new THREE.Mesh(tankRoof(), new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 })); v.roof.receiveShadow = true; group.add(v.roof); }
     if (mo.flare) { v.flame = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 3.8).translate(0, 1.9, 0), flameMaterial()); v.flame.position.set(...mo.flare); v.flame.rotation.y = -group.rotation.y; v.flame.renderOrder = 8; v.glow = new THREE.Mesh(new THREE.PlaneGeometry(13, 13), glowMaterial('#ff7a26')); v.glow.position.set(mo.flare[0], mo.flare[1] + 1, mo.flare[2]); v.glow.renderOrder = 7; group.add(v.flame, v.glow); }
     this.scene.add(group); return v;
   }

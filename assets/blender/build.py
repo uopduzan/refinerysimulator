@@ -64,9 +64,9 @@ def write_glb(path, lods, extras):
     with open(path, 'wb') as f: f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(j) + len(buf)) + struct.pack('<II', len(j), 0x4E4F534A) + j + struct.pack('<II', len(buf), 0x004E4942) + buf)
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('unit'); ap.add_argument('--count', action='store_true'); ap.add_argument('--blend', action='store_true'); ap.add_argument('--samples', type=int, default=48); a = ap.parse_args(); mod = importlib.import_module('units.' + a.unit); lods, full = [], None
+    ap = argparse.ArgumentParser(); ap.add_argument('unit'); ap.add_argument('--count', action='store_true'); ap.add_argument('--blend', action='store_true'); ap.add_argument('--samples', type=int, default=48); a = ap.parse_args(); make = importlib.import_module('units.' + a.unit).build; lods, full = [], None
     for lod in range(3):
-        t = time.time(); k = mod.build(lod); m = weld(k.mesh()); full = full or k; print(f'{a.unit} lod{lod}: {len(m["F"]):,} triangles, {len(m["P"]):,} vertices')
+        t = time.time(); k = make(lod); m = weld(k.mesh()); full = full or k; print(f'{a.unit} lod{lod}: {len(m["F"]):,} triangles, {len(m["P"]):,} vertices')
         if a.count:
             if not lod: print('  ' + ', '.join(f'{n} {c:,}' for n, c in sorted(k.stats.items(), key=lambda q: -q[1])))
             continue
@@ -74,5 +74,5 @@ def main():
     if a.count: return
     y = lambda p: [round(float(p[0]) / TILE, 4), round(float(p[2]) / TILE, 4), round(-float(p[1]) / TILE, 4)]
     top = max(m['P'][:, 2].max() for m in lods) / TILE
-    write_glb(os.path.join(HERE, '../build', a.unit + '.glb'), lods, {'cores': [{'r': c['r'] / TILE, 'h': c['h'] / TILE, **dict(zip('xyz', y(c['p']))), 'lying': c['lying'], 'hot': c['hot'], 'cool': c['cool']} for c in full.cores], 'stacks': [y(p) for p in full.stacks], 'lamps': [y(p) for p in full.lamps], 'top': round(float(top), 3)})
+    write_glb(os.path.join(HERE, '../build', a.unit + '.glb'), lods, {'cores': [{'r': c['r'] / TILE, 'h': c['h'] / TILE, **dict(zip('xyz', y(c['p']))), 'lying': c['lying'], 'hot': c['hot'], 'cool': c['cool']} for c in full.cores], 'stacks': [y(p) for p in full.stacks], 'lamps': [y(p) for p in full.lamps], 'top': round(float(top), 3), **({'flare': y(full.flare)} if hasattr(full, 'flare') else {})})
 if __name__ == '__main__': main()

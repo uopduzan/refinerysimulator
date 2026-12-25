@@ -11,3 +11,5 @@ label { display: grid; grid-template-columns: 1fr auto; } input { grid-column: 1
 .row { display: flex; gap: 6px; } button { flex: 1; min-height: 40px; padding: 4px 6px; font: inherit; color: inherit; background: #57534b; border: 0; border-radius: 3px; cursor: pointer; } button:hover { background: #6b665c; }
 button[aria-pressed=true] { background: #f2b51d; color: #1d1a12; font-weight: 600; } button:focus-visible, input:focus-visible { outline: 2px solid #f1ebdd; outline-offset: 1px; }
 @media (max-width: 600px) { .panel { left: 8px; right: 8px; bottom: 8px; width: auto; padding: 10px; gap: 7px; } h1 { font-size: 19px; } }
+select { font: inherit; font-size: 20px; font-weight: 600; color: inherit; background: #232220; border: 1px solid #1c1b19; border-radius: 3px; min-height: 44px; padding: 0 8px; width: 100%; } select:focus-visible { outline: 2px solid #f1ebdd; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
