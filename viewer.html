@@ -3,21 +3,31 @@
 <head>
 <meta charset="utf-8">
 <title>Refinery unit viewer</title>
-<meta name="claude:search" content="Refinery unit viewer, an interactive 3D inspection page for the 14 detailed refinery units in a refinery-building game. Pick a unit, orbit around it, change the time of day, wet the surfaces, switch detail levels, and show the triangle mesh. Full-screen 3D scene with a dark industrial control panel.">
+<meta name="claude:search" content="Refinery unit viewer, an interactive 3D inspection page for a refinery-building game: 14 detailed refinery units and 31 pieces of process equipment such as treaters, separators, pumps, and compressors. Pick one and orbit around it, or show everything together and fly through it with a free camera. Change the time of day, wet the surfaces, and switch detail levels.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="load">Loading the model</div>
+<div id="load" role="status">Loading the model</div>
 <section class="panel" id="bar">
-  <label for="unit" class="sr">Unit</label><select id="unit"></select>
-  <p id="stat"></p>
+  <label for="unit" class="sr">What to show</label><select id="unit"></select>
+  <p id="about"></p>
+  <button id="fly" class="main">Free camera</button>
   <label>Time of day <output id="hourOut"></output><input id="hour" type="range" min="0" max="24" step="0.25" value="10"></label>
   <label>Rain on surfaces <output id="wetOut"></output><input id="wet" type="range" min="0" max="100" step="5" value="0"></label>
   <div class="row" id="views" role="group" aria-label="Camera"></div>
   <div class="row" id="lods" role="group" aria-label="Detail level"></div>
   <div class="row"><button id="run" aria-pressed="true">Running</button><button id="wire" aria-pressed="false">Mesh</button><button id="turn" aria-pressed="false">Turntable</button></div>
+  <p id="stat"></p>
 </section>
+<div id="hud" hidden>
+  <div id="seen"><b id="seenName"></b><span id="seenAbout"></span></div>
+  <i id="dot"></i>
+  <div id="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span><span><kbd>E</kbd><kbd>Q</kbd> up, down</span><span><kbd>Shift</kbd> faster</span><span>Mouse to look, wheel for speed</span><span><kbd>Esc</kbd> free the mouse, again to leave</span></div>
+  <div id="stick"><i></i></div>
+  <div id="lift"><button id="up">Up</button><button id="down">Down</button></div>
+  <button id="land">Leave free camera</button>
+</div>
 <script type="module" src="/src/viewer/main.ts"></script>
 </body>
 </html>

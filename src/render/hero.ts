@@ -10,8 +10,6 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Core, Model } from './models';
 import { shared } from './shaders';
 
-/** Every file in assets/models, by unit type. */
-const FILES = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/models/*.glbz', { query: '?url', import: 'default', eager: true })).map(([p, url]) => [p.slice(p.lastIndexOf('/') + 1, -5), url]));
 export const heroes = new Map<string, Model>();
 
 export async function bytes(url: string) {
@@ -28,14 +26,17 @@ function geometry(mesh: THREE.Mesh) {
   g.computeBoundingSphere(); g.computeBoundingBox(); return g;
 }
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-/** Unpack one model file: gzip around a compressed glTF. */
+/** Unpack one model file: a compressed glTF, usually with gzip around it. */
 export async function readHero(file: ArrayBuffer): Promise<Model> {
-  const glb = await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), { scene } = await loader.parseAsync(glb, ''), x = scene.userData as Pick<Model, 'cores' | 'stacks' | 'lamps' | 'top' | 'flare' | 'bones'>;
+  const glb = new Uint8Array(file)[0] === 0x1f ? await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : file, { scene } = await loader.parseAsync(glb, ''), x = scene.userData as Pick<Model, 'cores' | 'stacks' | 'lamps' | 'top' | 'flare' | 'bones'>;
   const lods = [0, 1, 2].map(i => geometry(scene.getObjectByName(`lod${i}`) as THREE.Mesh)); return { geo: lods[1], lods, cores: x.cores, stacks: x.stacks, lamps: x.lamps, top: x.top, flare: x.flare, bones: x.bones };
 }
 /** Load every detailed model. A unit whose file fails to load keeps its simple shape. */
 export async function loadHeroes() {
-  await Promise.all(Object.entries(FILES).map(async ([type, url]) => {
+  // Listed in here, not at the top, so the model viewer can leave them out of its page.
+  const files = Object.entries(import.meta.glob<string>('../../assets/models/*.glbz', { query: '?url', import: 'default', eager: true }));
+  await Promise.all(files.map(async ([path, url]) => {
+    const type = path.slice(path.lastIndexOf('/') + 1, -5);
     try { heroes.set(type, await readHero(await bytes(url))); } catch (e) { console.warn(`Model for ${type} could not be loaded`, e); }
   }));
 }

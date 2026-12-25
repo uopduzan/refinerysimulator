@@ -54,6 +54,8 @@ Close is used when one tile covers more than 62 pixels, medium from 30 to 62, an
 
 ## Equipment between the units
 
+![All 31 pieces](images/equipment.jpg)
+
 A real refinery has far more on the ground than its named units. `assets/blender/scenery_kit/process.py` holds 31 extra pieces:
 desalter, separators, treaters, strippers, a coker, compressors, pump rows, boilers, power, air, nitrogen, and water. The player
 does not operate them. `src/field/equipment.ts` says what each one does, how much ground it needs, which units it belongs beside,
@@ -72,7 +74,8 @@ how many look right in one plant, and which matter most, so the site planner can
 - End each connection at the edge of the slab, 2.56 m up, in the middle of its tile. The game's pipes meet it there.
 - Keep tall equipment to the north and small equipment to the south, because the camera looks from the south.
 - Run the two commands above. The game picks up every file in `assets/models/` by itself.
-- Check it with `npm run build:viewer`, then `node tests/browser/viewer.mjs <folder> <type>`.
+- Check it with `npm run build:viewer`, then `node tests/browser/viewer.mjs <folder> <type>`. `viewer-fly.mjs` in the same folder checks the free camera (`desktop`, `phone`, or `all`).
+- The viewer shows the units and the equipment. Its page loads each model from `dist-viewer/models/` when it is chosen, so put the whole `dist-viewer` folder online, not only the page.
 
 ## Not checked
 

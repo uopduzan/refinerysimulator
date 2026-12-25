@@ -13,7 +13,7 @@
     "scenery": "SRC=build-scenery OUT=scenery node assets/compress.mjs",
     "check:models": "REPORT=1 vitest run tests/assets.test.ts",
     "viewer": "vite --open /viewer.html",
-    "build:viewer": "vite build --mode viewer",
+    "build:viewer": "vite build --mode viewer && node assets/viewer-files.mjs",
     "rigs": "SRC=build-rigs OUT=rigs node assets/compress.mjs"
   },
   "dependencies": {
