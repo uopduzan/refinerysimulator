@@ -10,7 +10,7 @@ export function assemble(w: World, units: Record<string, At>, pipes: [string, nu
   }
   return m;
 }
-const sandbox = (cash: number) => { const w = new World(); w.sandbox = true; w.cash = 1e6; return { w, done: () => { w.cash = cash; w.today = {}; } }; };
+const sandbox = (cash: number) => { const w = new World(); w.sandbox = w.instant = true; w.cash = 1e6; return { w, done: () => { w.cash = cash; w.today = {}; } }; };
 
 export function topping(crude = 'light') {
   const { w, done } = sandbox(1000);

@@ -71,7 +71,7 @@ export const UNITS: UnitDef[] = [
           const id = good ? good.id : 'slop';
           if (id !== m.set.product) {
             const why = now && !holds ? now.check(b).find(s => !s.ok) : undefined;
-            w.say(!good ? 'A dock is receiving something no buyer wants. It will sell as slop.' : why ? `${now!.name} went off spec (${why.label.toLowerCase()} ${why.have}, ${why.need}). Selling it as ${good.name}.` : `A dock is now selling ${good.name}.`, !good || why ? 'warn' : 'info');
+            w.say(!good ? 'Lab: a dock is receiving something no buyer wants. It will sell as slop.' : why ? `Lab: ${now!.name} went off spec (${why.label.toLowerCase()} ${why.have}, ${why.need}). Selling it as ${good.name}.` : `Lab: sample passed. A dock is now selling ${good.name}.`, !good || why ? 'warn' : 'info');
             m.set.product = id;
           }
         }

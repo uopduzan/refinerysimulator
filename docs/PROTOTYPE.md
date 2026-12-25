@@ -13,6 +13,10 @@ current version.
 | Walk around in the refinery | Tab switches between the blueprint and the full-size site |
 | Pipes should become overhead racks | Each blueprint line is drawn on a steel rack, with drops and valves |
 
+| New units should take a few minutes, with a high-tech animation | Drones print each unit from a hologram |
+| Leaks and valves are good reasons to walk; sampling is not | Leaks and stuck valves to fix on site. The lab reports by itself |
+| Low-end to high-end computers | Auto, Low, Medium, and High quality in the menu |
+
 While testing the guide, we found that a pipe could block a new unit's connection point. Pipes now
 move out of the way when you build.
 
@@ -21,8 +25,15 @@ move out of the way when you build.
 Walk, run, jump, and climb any ladder to its platforms. Look at a unit or pipe to see its status, and press E
 to open the same controls as the blueprint. X-ray view works here too.
 
-Missing for now: building on site, working hand valves, other people, sound, roads and buildings, and
-any task that needs you there.
+![Drones printing a crude unit](images/construction.png)
+
+**Trouble.** Starting after the first goal, a running pipe sometimes leaks or a valve sticks. A leak loses 10% of
+the line's flow and costs $40k a day in fines. A stuck valve cuts the line to under a third. Choose "Fix it on
+site" and hold E when you reach it, or send a crew for $60k, which takes half a day.
+
+![A leaking line](images/leak.png)
+
+Missing for now: building on site, lighting furnaces, pumps, other people, roads and buildings.
 
 ## The first twenty minutes
 
@@ -36,7 +47,7 @@ any task that needs you there.
 | Earn $500k in a day | Putting it together with cheap heavy crude | |
 
 An automated playthrough with the real starting cash finishes the first five goals in about 18 game
-days, which is about 18 minutes at normal speed. It builds instantly, so a person will take longer.
+days, which is about 18 minutes at normal speed. It includes construction time but no leaks, and it never hesitates, so a person will take longer.
 The sixth goal is not covered by that test.
 
 kb means thousand barrels.
@@ -74,18 +85,21 @@ most from heavy crude. Tests check the main parts of this pattern. These exact f
 - The first five goals can be reached from the starting cash
 - Following only the guide's hints completes the first goal
 - Every unit has a full-size version, and the crude column can be climbed up and down
+- Units do nothing until built, leaks cost money, stuck valves choke a line, and repairs restore both
+- Two copies of the plant stay identical when given the same commands
+- In a real browser, construction finishes, a leak and a valve are fixed by holding E, and each quality level runs
 - In a real browser, key presses walk, climb, open controls, and return to the blueprint
 - In a real browser, mouse clicks build and pipe a plant that completes the first goal
 
-Not tested: frame rate on a real graphics card, Firefox and Safari, touch screens, and whether it is fun.
+Not tested: how the sound sounds, frame rate on a real graphics card, Firefox and Safari, touch screens, and whether it is fun.
 
 ## Simplified for now
 
 - Hydrogen is bought from a hydrogen plant at a flat price
-- Building is instant
 - Units do not wear out, except the reformer's catalyst
 - Models are assembled from simple shapes in code, not made by an artist
-- No sound
+- Sound is generated noise, not recordings
+- There is no networking yet
 
 ## Questions for a playtest
 
@@ -94,6 +108,8 @@ Not tested: frame rate on a real graphics card, Firefox and Safari, touch screen
 3. Did choosing where each pipe connects feel good, or did you want to lay the pipes yourself?
 4. Was one day per minute too slow, too fast, or right?
 5. When something went wrong, could you tell why?
+6. Did you go to the site because you wanted to, or did you always send a crew?
+7. Was construction time exciting, or just waiting?
 
 ## Ideas to expand it
 

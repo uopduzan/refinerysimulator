@@ -12,7 +12,13 @@ export interface Machine {
   id: number; type: string; x: number; y: number; rot: number; set: Record<string, number | string | boolean>;
   ins: Buf[]; outs: Buf[]; inFlow: number[]; outFlow: number[]; age: number; offline: number; util: number;
   level: Level; text: string; limit: string;
+  /** Construction progress, 0 to 1. */
+  built: number;
 }
+/** Something that needs a person: a leaking pipe, or a valve that stuck partly shut. */
+export interface Incident { id: number; kind: 'leak' | 'valve'; link: number; cell: number; since: number; cap: number; crew: number }
+export const CREW_COST = 60, CREW_DAYS = 0.5, LEAK_FINE = 40;
+export const buildDays = (type: string) => 0.2 + unit(type).cost / 1200;
 export interface Link { id: number; a: number; ap: number; b: number; bp: number; path: Cell[]; flow: number; sample: Material; overflow?: boolean }
 export interface Port { machine: Machine; index: number; out: boolean; def: PortDef; x: number; y: number; dir: number; key: string }
 export interface Contract { product: string; volume: number; done: number; due: number; bonus: number; accepted: boolean; offeredUntil: number }
@@ -29,6 +35,9 @@ export class World {
   stats = { sold: {} as Record<string, number>, crude: {} as Record<string, number>, flared: 0, sulfur: 0, cracked: 0, lostMass: 0, madeMass: 0 };
   goal = 0; unlocked = new Set<string>(['terminal', 'cdu', 'dock', 'tank', 'flare']); contract: Contract | null = null;
   version = 0;
+  incidents: Incident[] = []; private lastIncident = 0;
+  /** Hazards are off in tests and examples unless switched on. `instant` skips construction time. */
+  hazards = false; instant = false;
   /** Smoothed operating profit, $k per day. */
   rate = 0; private tickOp = 0;
 
@@ -88,7 +97,7 @@ export class World {
     const bad = this.siteProblem(type, x, y, rot); if (bad) return bad;
     if (this.cash < def.cost) return `Not enough cash: this costs $${def.cost}k`;
     const cap = Math.max(0.6, def.cap * 0.08), buf = (): Buf => ({ m: empty(), cap });
-    const m: Machine = { id: this.nextId++, type, x, y, rot, set: Object.fromEntries(def.controls.map(c => [c.key, c.def])), ins: def.ins.map(buf), outs: def.outs.map(buf), inFlow: def.ins.map(() => 0), outFlow: def.outs.map(() => 0), age: 0, offline: 0, util: 0, level: 'idle', text: 'Not connected', limit: '' };
+    const m: Machine = { id: this.nextId++, type, x, y, rot, set: Object.fromEntries(def.controls.map(c => [c.key, c.def])), ins: def.ins.map(buf), outs: def.outs.map(buf), inFlow: def.ins.map(() => 0), outFlow: def.outs.map(() => 0), age: 0, offline: 0, util: 0, level: 'idle', text: 'Not connected', limit: '', built: this.instant ? 1 : 0 };
     if (type === 'terminal') m.set.crude = 'light';
     if (type === 'reformer') m.set.auto = false;
     if (type === 'blender') m.set.mix = false;
@@ -105,13 +114,13 @@ export class World {
       const a = this.portsAt(this.byId(l.a)).find(p => p.out && p.index === l.ap)!, b = this.portsAt(this.byId(l.b)).find(p => !p.out && p.index === l.bp)!, all = this.links;
       this.links = all.filter(x => x !== l); const path = this.plan(a, b); this.links = all;
       if (typeof path === 'string') continue;
-      const cost = (path.length - l.path.length) * PIPE_COST; this.cash -= cost; this.today.build = (this.today.build ?? 0) - cost; l.path = path; l.id = this.nextId++;
+      const cost = (path.length - l.path.length) * PIPE_COST; this.cash -= cost; this.today.build = (this.today.build ?? 0) - cost; l.path = path; const i = this.incidents.find(i => i.link === l.id); l.id = this.nextId++; if (i) { i.link = l.id; i.cell = Math.min(i.cell, path.length - 1); }
     }
   }
   /** 80% of a unit's cost comes back; pipes are refunded in full. */
   remove(m: Machine) {
     for (const l of this.links.filter(l => l.a === m.id || l.b === m.id)) this.unlink(l);
-    this.machines = this.machines.filter(x => x !== m); const back = unit(m.type).cost * 0.8; this.cash += back; this.today.build = (this.today.build ?? 0) + back; this.version++;
+    this.machines = this.machines.filter(x => x !== m); const back = unit(m.type).cost * (m.built < 1 ? 1 : 0.8); this.cash += back; this.today.build = (this.today.build ?? 0) + back; this.version++;
   }
   uses(x: number, y: number): Use[] {
     const r: Use[] = [];
@@ -143,21 +152,39 @@ export class World {
     this.links.push(l); this.cash -= cost; this.today.build = (this.today.build ?? 0) - cost; this.version++;
     return l;
   }
-  unlink(l: Link) { this.links = this.links.filter(x => x !== l); const c = l.path.length * PIPE_COST; this.cash += c; this.today.build = (this.today.build ?? 0) + c; this.version++; }
+  unlink(l: Link) { if (this.incidents.some(i => i.link === l.id)) { this.book('opex', -CREW_COST); this.incidents = this.incidents.filter(i => i.link !== l.id); } this.links = this.links.filter(x => x !== l); const c = l.path.length * PIPE_COST; this.cash += c; this.today.build = (this.today.build ?? 0) + c; this.version++; }
   regenerate(m: Machine) { if (m.offline > 0 || this.cash < 150) return false; m.offline = 1; this.book('opex', -150); return true; }
 
   // ---- running ----
   step() {
     this.tick++; this.tickSold = {}; this.tickOp = 0;
-    for (const m of this.machines) this.runMachine(m);
+    for (const m of this.machines) { if (m.built < 1) this.construct(m); else this.runMachine(m); }
     this.flow();
     for (const m of this.machines) this.book('opex', -unit(m.type).fixed * DT);
     for (const p of PRODUCTS) this.sellRate[p.id] += ((this.tickSold[p.id] ?? 0) / DT - this.sellRate[p.id]) * DT * 2;
     this.rate += (this.tickOp / DT - this.rate) * DT * 6;
-    if (this.tick % 25 === 0) this.market();
+    for (const i of this.incidents.slice()) { if (i.kind === 'leak') this.book('fines', -LEAK_FINE * DT); if (i.crew && this.day >= i.crew) this.fix(i.id, true); }
+    if (this.tick % 25 === 0) { this.market(); if (this.hazards) this.trouble(); }
     if (this.tick % 50 === 0) { this.checkGoals(); this.watchJams(); }
     if (this.tick % TICKS_PER_DAY === 0) this.endDay();
   }
+  private construct(m: Machine) {
+    m.built = Math.min(1, m.built + DT / buildDays(m.type)); m.level = 'idle'; m.text = `Under construction, ${Math.floor(m.built * 100)}%`;
+    if (m.built >= 1) this.say(`${unit(m.type).name} is built and ready to start.`, 'good');
+  }
+  /** Now and then, a running pipe needs attention. */
+  private trouble() {
+    if ((!this.sandbox && this.goal < 1) || this.incidents.length >= 2 || this.day - this.lastIncident < 1.2 || this.rand() > 0.03) return;
+    const busy = this.links.filter(l => l.flow > 0.5 && l.path.length >= 4 && !this.incidents.some(i => i.link === l.id)); if (busy.length < 4) return;
+    this.strike(busy[Math.floor(this.rand() * busy.length)], this.rand() < 0.6 ? 'leak' : 'valve');
+  }
+  strike(l: Link, kind: Incident['kind']) {
+    const cell = kind === 'valve' ? l.path.length - 1 : 1 + Math.floor(this.rand() * (l.path.length - 2)), i: Incident = { id: this.nextId++, kind, link: l.id, cell, since: this.day, cap: l.flow * 0.3, crew: 0 };
+    this.incidents.push(i); this.lastIncident = this.day; this.say(`${this.describeIncident(i)}. Fix it on site for free, or send a crew.`, 'warn'); return i;
+  }
+  describeIncident(i: Incident) { const l = this.links.find(l => l.id === i.link)!, a = this.byId(l.a), b = this.byId(l.b); return i.kind === 'leak' ? `Leak on the ${unit(a.type).outs[l.ap].name} line to the ${unit(b.type).name}` : `Stuck valve on the ${unit(a.type).outs[l.ap].name} line, at the ${unit(b.type).name}`; }
+  sendCrew(id: number) { const i = this.incidents.find(i => i.id === id); if (!i || i.crew) return false; if (this.cash < CREW_COST) return false; this.book('opex', -CREW_COST); i.crew = this.day + CREW_DAYS; return true; }
+  fix(id: number, crew = false) { const i = this.incidents.find(i => i.id === id); if (!i) return false; this.say(`${i.kind === 'leak' ? 'Leak sealed' : 'Valve freed'}${crew ? ' by the crew' : ''}.`, 'good'); this.incidents = this.incidents.filter(x => x !== i); return true; }
   /** Follow a jam downstream to the unit that causes it. */
   jam(m: Machine): { at: Machine; text: string } | null {
     const seen = new Set<number>(); let cur = m;
@@ -165,6 +192,7 @@ export class World {
       seen.add(cur.id); const i = unit(cur.type).outs.findIndex(o => o.name === cur.limit), ls = this.links.filter(l => l.a === cur.id && l.ap === i);
       if (!ls.length) return { at: cur, text: `${cur.limit} from the ${unit(cur.type).name} has no pipe.` };
       const l = ls.find(l => { const b = this.byId(l.b).ins[l.bp]; return vol(b.m) > b.cap * 0.8; }) ?? ls[0], next = this.byId(l.b);
+      if (next.built < 1) return { at: next, text: `The ${unit(next.type).name} is still being built.` };
       if (!next.limit) return { at: next, text: `The ${unit(next.type).name} cannot take all the ${cur.limit}. ${next.type === 'blender' ? 'Use more of it in the recipe, or add' : 'Add another unit, or run'} a second pipe to a dock set to Overflow only.` };
       cur = next;
     }
@@ -199,7 +227,8 @@ export class World {
     else status('ok', p.short ? 'Running, but could take more feed' : 'Running well');
   }
   private flow() {
-    const cap = PIPE_CAP * DT, moved = new Map<number, number>(), left = new Map(this.links.map(l => [l.id, cap]));
+    const cap = PIPE_CAP * DT, moved = new Map<number, number>(), left = new Map(this.links.map(l => [l.id, cap])), leaks = new Set<number>();
+    for (const i of this.incidents) { if (i.kind === 'valve') left.set(i.link, i.cap * DT); else leaks.add(i.link); }
     const outN = this.machines.map(m => m.outFlow.map(() => 0)), inN = this.machines.map(m => m.inFlow.map(() => 0)), at = new Map(this.machines.map((m, i) => [m.id, i]));
     const pass = (links: Link[]) => {
       const fan = new Map<string, number>(), want: [Link, number][] = [], demand = new Map<string, number>();
@@ -213,7 +242,7 @@ export class World {
       for (const [l] of want) { const k = `${l.b}/${l.bp}`; if (!room.has(k)) { const b = this.byId(l.b).ins[l.bp]; room.set(k, Math.max(0, b.cap - vol(b.m))); } }
       for (const [l, w] of want) {
         const k = `${l.b}/${l.bp}`, v = w * Math.min(1, room.get(k)! / demand.get(k)!); if (v <= 1e-12) continue;
-        const x = draw(this.byId(l.a).outs[l.ap].m, v); add(this.byId(l.b).ins[l.bp].m, x);
+        const x = draw(this.byId(l.a).outs[l.ap].m, v); const kept = leaks.has(l.id) ? 0.9 : 1; add(this.byId(l.b).ins[l.bp].m, x, kept); if (kept < 1) this.stats.lostMass += mass(x) * (1 - kept);
         for (let i = 0; i < x.length; i++) l.sample[i] = l.sample[i] * 0.97 + x[i];
         left.set(l.id, left.get(l.id)! - v); moved.set(l.id, (moved.get(l.id) ?? 0) + v); outN[at.get(l.a)!][l.ap] += v; inN[at.get(l.b)!][l.bp] += v;
       }
@@ -254,16 +283,16 @@ export class World {
   heldMass() { let t = 0; for (const m of this.machines) { for (const b of m.ins) t += mass(b.m); if (m.type !== 'tank') for (const b of m.outs) t += mass(b.m); } return t; }
 
   save(): string {
-    const { tick, cash, creditLimit, nextId, seed, sandbox, price, crudePrice, sellRate, history, today, days, soldToday, soldLast, stats, goal, contract, messages, rate } = this;
+    const { tick, cash, creditLimit, nextId, seed, sandbox, price, crudePrice, sellRate, history, today, days, soldToday, soldLast, stats, goal, contract, messages, rate, incidents, lastIncident, hazards, instant } = this;
     const buf = (b: Buf) => ({ cap: b.cap, m: Array.from(b.m) });
-    return JSON.stringify({ v: SAVE_VERSION, tick, cash, creditLimit, nextId, seed, sandbox, price, crudePrice, sellRate, history, today, days, soldToday, soldLast, stats, goal, contract, messages, rate, unlocked: [...this.unlocked],
+    return JSON.stringify({ v: SAVE_VERSION, tick, cash, creditLimit, nextId, seed, sandbox, price, crudePrice, sellRate, history, today, days, soldToday, soldLast, stats, goal, contract, messages, rate, incidents, lastIncident, hazards, instant, unlocked: [...this.unlocked],
       machines: this.machines.map(m => ({ ...m, ins: m.ins.map(buf), outs: m.outs.map(buf) })), links: this.links.map(l => ({ ...l, sample: Array.from(l.sample) })) });
   }
   static load(json: string): World {
     const d = JSON.parse(json); if (d.v !== SAVE_VERSION) throw new Error('This save is from a different version');
     const w = new World(), { v: _v, unlocked, machines, links, ...rest } = d; Object.assign(w, rest); w.unlocked = new Set(unlocked);
     const buf = (b: { cap: number; m: number[] }): Buf => ({ cap: b.cap, m: new Float64Array(b.m) });
-    w.machines = machines.map((m: any) => { const x = { ...m, ins: m.ins.map(buf), outs: m.outs.map(buf) }; if (x.type === 'tank') x.outs[0] = x.ins[0]; return x; });
+    w.machines = machines.map((m: any) => { const x = { ...m, built: m.built ?? 1, ins: m.ins.map(buf), outs: m.outs.map(buf) }; if (x.type === 'tank') x.outs[0] = x.ins[0]; return x; });
     w.links = links.map((l: any) => ({ ...l, sample: new Float64Array(l.sample) }));
     return w;
   }

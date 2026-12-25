@@ -38,6 +38,7 @@ browser with WebGL2.
 | Tab | Switch between the blueprint and the site |
 
 On site: W A S D to walk, Shift to run, Space to jump, E to climb or open controls, C for first or third person.
+Hold E beside a leak or a stuck valve to fix it. Picture quality and sound are in the menu.
 
 ## Test
 
@@ -54,6 +55,7 @@ The browser test needs Playwright with Chromium, which is not in `package.json`.
 ## Documents
 
 - [Design and technical plan](docs/DESIGN.md)
+- [Unreal test plan](docs/UNREAL-TEST.md)
 - [Prototype notes and playtest questions](docs/PROTOTYPE.md)
 - [The first blueprint model, frozen](prototypes/blueprint-v1/README.md)
 - [Refining facts and numbers](docs/DOMAIN.md)

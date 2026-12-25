@@ -54,3 +54,7 @@ body.field #side { max-height: calc(100% - 84px); } body.field #log { bottom: 60
 #walkkeys { position: absolute; left: 0; right: 0; bottom: 16px; font-size: 15px; }
 #fade { position: fixed; inset: 0; background: #0d0b08; opacity: 0; pointer-events: none; transition: opacity .22s; } #fade.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { #build button.next { animation: none; } }
+
+#alerts { left: 312px; top: 64px; width: 330px; } #alerts .body + .body { border-top: 2px solid var(--edge); } .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } body.field #alerts { display: none; }
+#opts label { margin-left: 10px; } #job { position: absolute; left: 0; right: 0; top: 74px; font-size: 19px; font-weight: 600; } #job .bar { width: 240px; margin: 8px auto 0; } #job small { display: block; font-size: 16px; font-weight: 400; }
+@media (max-width: 1180px) { #alerts { left: 270px; } } @media (max-width: 900px) { #alerts { left: 6px; top: 200px; width: 240px; } }

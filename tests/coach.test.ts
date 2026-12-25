@@ -12,6 +12,6 @@ it('a player who only follows the hints completes the first goal', () => {
     else if (h.ports) { const [a, b] = h.ports.map(k => w.ports().find(p => p.key === k)!), r = w.connect(a, b); if (typeof r === 'string') throw new Error(`${h.text} ${r}\n${map(w)}`); }
     else break;
   }
-  for (let i = 0; i < 900; i++) w.step();
+  for (let i = 0; i < 1800; i++) w.step();
   expect(w.goal).toBe(1);
 });

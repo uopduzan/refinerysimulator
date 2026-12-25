@@ -7,6 +7,7 @@ full-size plant you walk through.
 better graphics than Satisfactory. Anyone should be able to start; experts should find real depth.
 
 - [PROTOTYPE.md](PROTOTYPE.md): what is built, how it plays, how it was tested, and what to try next
+- [UNREAL-TEST.md](UNREAL-TEST.md): the engine test, and which computer does what
 - [DOMAIN.md](DOMAIN.md): the refining facts and numbers behind the game
 
 ## 1. The game in one paragraph
@@ -72,7 +73,7 @@ seriously, as consequences to prevent and not as spectacle to trigger.
 - Time and building costs are compressed, so a unit pays for itself in days and not years
 - You choose which ports to connect; the game finds the pipe's path
 
-**Out of scope for version 1:** drilling, lubricants, petrochemicals, multiplayer, and real company names.
+**Out of scope for version 1:** drilling, lubricants, petrochemicals, and real company names.
 
 The drilling book covers the step before a refinery. It is useful for crude-supply events and
 flavor, and could support an expansion, but adding drilling now would mean making two games.
@@ -105,13 +106,55 @@ Each end drops to a nozzle with a block valve.
 | More throughput is better | Pushing a unit harder lowers its quality or its catalyst life |
 | You build where you stand, or you only look from above | You design on the drawing, then walk through what you designed |
 
-**Reasons to leave the blueprint.** Walking must be worth doing, or players will never do it. Candidates:
-find a leak or a failed pump, take a sample, light a furnace, open a bypass by hand, read a local
-gauge the blueprint does not show, or watch a new unit being built.
+### Reasons to leave the blueprint
+
+| Job | State |
+|---|---|
+| Watch drones print a new unit | Built |
+| Find and clamp a leak | Built |
+| Free a stuck valve | Built |
+| Light a furnace after building it or after a trip | Next |
+| Switch to the spare pump when one fails | Next |
+| Open a bypass so a unit can be repaired while running | Later |
+
+**Rules for on-site jobs**
+- Going yourself is free and quick. Sending a crew costs money and takes longer. Nobody is forced to walk.
+- A job takes seconds once you arrive. Finding it is the interesting part.
+- No chores. The lab samples and grades every product automatically.
+- Trouble is rare enough to feel like an event: about one every two to four days in a running plant.
+
+### Construction
+
+A unit is printed from the ground up. A hologram shows the finished unit, and drones deposit solid
+equipment beneath a rising plane of light. It takes about one minute for small units and up to two and
+a half for the largest at normal speed. It cannot run until finished, and you can pipe it while you wait.
+
+### Co-op
+
+Single player is the full game. Co-op is the same campaign with friends on one site.
+
+- One player's computer runs the plant. The others send it commands and receive the results.
+- Every player action is already a small data message (`src/sim/commands.ts`). A test confirms that two
+  copies of the plant stay identical when given the same commands. No networking exists yet.
+- Natural roles appear by themselves: one person at the blueprint, another on site.
+- Unreal and Steam already provide sessions, invitations, and connections between players.
+- Open: how many players, and whether they share one bank account.
+
+### Quality levels
+
+| | Low | Medium | High |
+|---|---|---|---|
+| Resolution | 75% | Up to 1.25x | Up to 2x |
+| Shadows | Off | Simple | Sharp |
+| Full-detail distance | 30 m | 90 m | 260 m |
+| Steam | Off | On | On |
+
+Auto starts at High and steps down if the game drops below about 42 frames per second. The Unreal
+version will use the engine's own Low to Epic levels, with the M2 as the low-to-medium target.
 
 ## 5. Technology
 
-### Recommendation
+### Browser version, and the first recommendation
 
 | Job | Tool |
 |---|---|
@@ -135,22 +178,13 @@ gauge the blueprint does not show, or watch a new unit being built.
 This game depends on a trustworthy simulation and clear panels more than on cinematic graphics.
 The third row matters most day to day: every change can be run and checked before you see it.
 
-### This choice is open again
+### Decision: Unreal Engine 5
 
-That recommendation assumed no walking view. The target is now a walkable plant that looks better than
-Satisfactory, which is made in Unreal Engine. **For the final game I now recommend Unreal Engine 5.**
+The table above assumed no walking view. The target is now a walkable plant that looks better than
+Satisfactory, with co-op, on computers from weak to strong. Unreal suits that best. The browser version
+continues as the place to test rules quickly. See [UNREAL-TEST.md](UNREAL-TEST.md).
 
-| | Stay with Three.js | Move to Unreal Engine 5 |
-|---|---|---|
-| Can it look better than Satisfactory? | Unlikely | Yes, with enough art |
-| Steam and gamepad support | Weak | Mature |
-| What carries over | Everything | The design, the numbers, and the tests. The simulation is rewritten in C++ and checked against this one |
-| Who can run and test it | I can, in this workspace | Needs your PC, or another machine with a graphics card |
-| Speed of trying ideas | Fast | Slower |
-
-**Suggested path:** keep proving rules and ideas in this browser version, where changes are quick. Before
-making final art, build one crude unit in Unreal and compare them. The simulation has no graphics code,
-so it can move without a redesign.
+The Three.js and Electron plan above is kept only as the record of what was considered.
 
 ### Checked in this workspace
 
@@ -200,7 +234,8 @@ also leaves demand unproven. Test it early with a store page and a demo.
 
 | Risk | Response |
 |---|---|
-| Steam overlay in Electron is labelled experimental by the library | Test on a real Windows PC in milestone 2, before building content. If it fails, reconsider the engine |
+| Unreal work cannot be run or checked in this workspace | Work on the RTX 4070 PC, and check the simulation against the browser version |
+| Co-op added late is expensive | Every action is already a command. Test two players in the first Unreal build |
 | Accurate but dull | Milestone 1 is playable without 3D. If the decisions are not fun there, fix that first |
 | Too complex for newcomers | One unit at a time; every alarm explains its cause |
 | Too much art | Build from reusable parts: vessels, pipes, stairs, exchangers |
@@ -213,11 +248,11 @@ Each one ends with something you can try, and a decision to continue or change c
 1. **Blueprint prototype. Built.** Kept unchanged in `prototypes/blueprint-v1`.
 2. **Walkable prototype. Built.** The same plant in first or third person.
    *Done when:* you have walked it and we agree the two views belong together.
-3. **A reason to walk.** Two or three on-site jobs, plus sound.
+3. **A reason to walk. First version built.** Construction, leaks, stuck valves, and sound.
    *Done when:* you go down to the site because you want to.
 4. **Engine test.** One crude unit in Unreal, on your PC, next to this version.
-   *Done when:* we choose the engine for good.
-5. **Playable slice** in the chosen engine, with final-quality art for the first few units.
+   *Done when:* it meets the marks in [UNREAL-TEST.md](UNREAL-TEST.md).
+5. **Playable slice** in Unreal, with two-player co-op and final-quality art for the first few units.
 6. **Demo and store page**, then the **full campaign** and release.
 
 ## 9. Decisions
@@ -228,7 +263,10 @@ Each one ends with something you can try, and a decision to continue or change c
 | Audience | Open to anyone, with the depth Factorio and Satisfactory players want |
 | Pipes in the blueprint | Route themselves |
 | First model | Kept forever as its own copy |
-| Engine for the final game | Open. Unreal Engine 5 recommended |
+| Engine for the final game | Unreal Engine 5 |
+| Players | Single player, with optional co-op |
+| Computers | Low-end to high-end, with quality levels |
 | Building on site | Open. The prototype builds only in the blueprint |
-| Construction | Open. Units appear at once; they could be built over time by crews |
-| What walking is for | Open. See section 4 |
+| Construction | Printed by drones over one to three minutes |
+| Lab samples | Automatic |
+| What walking is for | Leaks, valves, furnaces, pumps, and watching construction. See section 4 |

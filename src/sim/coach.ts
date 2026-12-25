@@ -13,5 +13,6 @@ export function coach(w: World): Hint {
     return gas ? { text: 'If any product has nowhere to go, the whole unit stops. Gas can be burned: build a Flare near the top.', build: 'flare' }
       : { text: `${p.def.name} can be sold. Build a Sales dock on the right, with room for ${open.length} in a column.`, build: 'dock' };
   }
+  if (w.machines.some(m => m.built < 1)) return { text: 'All connected. Drones are still building. Press Tab to watch them up close, or click 3x to speed up time.' };
   return { text: 'Your refinery is running. Click 3x to speed up time, or press Tab to walk around in it.' };
 }
