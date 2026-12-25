@@ -74,7 +74,8 @@ how many look right in one plant, and which matter most, so the site planner can
 - End each connection at the edge of the slab, 2.56 m up, in the middle of its tile. The game's pipes meet it there.
 - Keep tall equipment to the north and small equipment to the south, because the camera looks from the south.
 - Run the two commands above. The game picks up every file in `assets/models/` by itself.
-- Check it with `npm run build:viewer`, then `node tests/browser/viewer.mjs <folder> <type>`.
+- Check it with `npm run build:viewer`, then `node tests/browser/viewer.mjs <folder> <type>`. `viewer-fly.mjs` in the same folder checks the free camera (`desktop`, `phone`, or `all`).
+- The viewer shows the units and the equipment. Its page loads each model from `dist-viewer/models/` when it is chosen, so put the whole `dist-viewer` folder online, not only the page.
 
 ## Not checked
 
