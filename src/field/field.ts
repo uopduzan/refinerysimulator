@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Construction, printable } from '../render/construct';
+import { DisasterFx, Post } from '../render/disaster';
 import { HeroMaterial, skyEnvironment, tankRoof } from '../render/hero';
 import { model } from '../render/models';
 import { QUALITY, Quality } from '../render/quality';
 import { NOISE, coreMaterial, flameMaterial, glowMaterial, pipeMaterial, shared } from '../render/shaders';
+import { Disaster } from '../sim/disaster';
 import { describe, vol } from '../sim/material';
 import { unit } from '../sim/units';
 import { HT, Incident, Link, Machine, W, World } from '../sim/world';
@@ -19,6 +21,8 @@ const LEVEL: Record<string, string> = { ok: '#5bff4a', warn: '#ffb02e', bad: '#f
 interface MView { group: THREE.Group; body: THREE.Mesh; cores: THREE.Mesh[]; beacon: THREE.MeshBasicMaterial; roof?: THREE.Mesh; flame?: THREE.Mesh; glow?: THREE.Mesh; signs: THREE.Mesh; lods: THREE.BufferGeometry[]; surface: THREE.Material; touch: THREE.Mesh; hero?: HeroMaterial; site?: Construction }
 interface LView { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; phase: number; cells: THREE.Vector3[]; wheel: THREE.Vector3 }
 export interface Job { incident: Incident; pos: THREE.Vector3; dist: number; near: boolean; /** Angle from the view direction, positive to the left. */ turn: number }
+/** A fire within walking distance, and the water monitor that can reach it. */
+export interface Fight { disaster: Disaster; post: Post; dist: number; near: boolean; turn: number }
 function sprayMat() {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...shared, uScale: { value: 1 }, uColor: { value: new THREE.Color('#fff') } },
     vertexShader: /* glsl */`attribute float aSeed; uniform float uTime,uScale; varying float vA; void main(){ float a=fract(uTime*(.9+aSeed*.5)+aSeed*17.), t=a*1.1; float s=(fract(aSeed*91.)-.5); vec3 v=vec3(3.2+s*1.4,1.4+fract(aSeed*37.)*1.6,(fract(aSeed*53.)-.5)*1.7); vec3 p=position+v*t+vec3(0.,-4.9*t*t,0.);
@@ -87,6 +91,17 @@ function worker() {
 }
 
 export class Field {
+  /** Fires and explosions, drawn at full size. */
+  fx = new DisasterFx({ scale: 1, surface: siteMaterial, pipe: (id, cell) => { const i = this.world?.links.findIndex(l => l.id === id) ?? -1, c = this.lviews[i]?.cells; return c ? c[Math.min(cell, c.length - 1)] : null; },
+    drones: (m, line) => { const mo = model(m.type), d = unit(m.type), s = this.world!.size(d, m.rot), c = new Construction(metres(mo.lods?.[1] ?? mo.geo), d.w * TILE, d.h * TILE, TILE, line); c.group.position.set((m.x + s.w / 2) * TILE, 0, (m.y + s.h / 2) * TILE); c.group.rotation.y = -m.rot * Math.PI / 2; return c; } });
+  /** The closest fire that someone could fight. */
+  fight(w: World): Fight | null {
+    let best: Fight | null = null; for (const d of w.disasters) { const post = this.fx.post(w, d); if (!post) continue; const x = post.at.x - this.body.x, z = post.at.z - this.body.z, dist = Math.hypot(x, z); if (best && best.dist <= dist) continue; const t = Math.atan2(-x, -z) - this.body.yaw; best = { disaster: d, post, dist, near: dist < 3.4 && !this.body.climbing && this.body.y < 1.5, turn: Math.atan2(Math.sin(t), Math.cos(t)) }; } return best;
+  }
+  /** Where the monitor points while the player looks around: a little above the line of sight, because water falls. */
+  sprayDir() { const b = this.body, p = Math.min(1.2, Math.max(-0.1, b.pitch) + 0.16); return new THREE.Vector3(-Math.sin(b.yaw) * Math.cos(p), Math.sin(p), -Math.cos(b.yaw) * Math.cos(p)); }
+  /** Stand a short walk from a fire's monitor, looking at the fire. */
+  spawnFight(w: World, d: Disaster) { this.spawn(w); const p = this.fx.post(w, d); if (!p) return; const b = this.body; b.x = p.at.x - Math.sin(p.yaw) * 9 + 1.5; b.z = p.at.z - Math.cos(p.yaw) * 9; b.yaw = p.yaw + Math.PI; b.pitch = 0.16; }
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(70, 1, 0.08, 1800); body = new Body(); third = true; xray = false; site: Site = { solids: [], units: [], ladders: [], w: W * TILE, d: HT * TILE };
   private sun = new THREE.DirectionalLight(0xfff0d8, 3); private hemi = new THREE.HemisphereLight(0xbfd2e6, 0x6b5438, 0.8); private sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 24), skyMaterial());
   private steel = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 })); private glass = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.14, depthWrite: false });
@@ -96,7 +111,7 @@ export class Field {
     this.scene.environment = skyEnvironment(r); this.scene.fog = new THREE.Fog('#bdb29e', 60, 900);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -55; c.right = c.top = 55; c.far = 260; this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.06;
     const g = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000).rotateX(-Math.PI / 2), groundMat()); g.position.set(this.site.w / 2, 0, this.site.d / 2); g.receiveShadow = true; this.sky.renderOrder = -10; this.lamps.frustumCulled = this.plume.frustumCulled = this.sky.frustumCulled = false; this.plume.renderOrder = 5;
-    this.scene.add(this.sun, this.sun.target, this.hemi, g, this.sky, this.live, this.man.root, this.lamps, this.plume, this.flareLight, ...this.bulbs);
+    this.scene.add(this.sun, this.sun.target, this.hemi, g, this.sky, this.live, this.man.root, this.lamps, this.plume, this.flareLight, ...this.bulbs, this.fx.root);
   }
   /** Stand in front of a unit, facing it. */
   spawn(w: World, near?: Machine | null, at?: { x: number; y: number }) {
@@ -185,7 +200,7 @@ export class Field {
   }
   building = 0; private q: Quality = QUALITY.high; private spray: THREE.Points[] = []; private wheel = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.05, 10, 32), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); private spokes = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.07), this.wheel.material);
   quality(q: Quality) {
-    this.q = q; this.sun.castShadow = q.shadow > 0; if (q.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.setScalar(q.shadow); } this.bulbs.forEach((b, i) => (b.visible = i < q.lights)); this.plume.visible = q.steam; (this.scene.fog as THREE.Fog).far = q.haze;
+    this.q = q; this.sun.castShadow = q.shadow > 0; if (q.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.setScalar(q.shadow); } this.bulbs.forEach((b, i) => (b.visible = i < q.lights)); this.plume.visible = q.steam; this.fx.quality(q); (this.scene.fog as THREE.Fog).far = q.haze;
   }
   private jobPos(w: World, i: Incident) { const v = this.lviews[w.links.findIndex(l => l.id === i.link)]; return !v ? null : i.kind === 'valve' ? v.wheel : v.cells[Math.min(i.cell, v.cells.length - 1)]; }
   /** The closest thing that needs hands on it. */
@@ -222,12 +237,12 @@ export class Field {
       const v = this.mviews[i], away = Math.hypot(v.group.position.x - this.cam.position.x, v.group.position.z - this.cam.position.z);
       if (v.site) { v.site.update(m.built, this.clock, speed > 0); v.beacon.color.set('#58d6ff'); if (v.flame) v.flame.visible = v.glow!.visible = false; if (v.roof) v.roof.visible = false; if (m.built < 1) { this.building = Math.max(this.building, 1 - away / 90); return; } v.site.dispose(); v.group.remove(v.site.group); v.site = undefined; this.version = -1; if (v.flame) v.flame.visible = v.glow!.visible = true; if (v.roof) v.roof.visible = true; }
       v.body.geometry = v.lods[away > this.q.detail ? 2 : away > this.q.detail * 0.3 ? 1 : 0] ?? v.lods[0]; v.body.material = this.xray ? this.glass : v.surface; v.body.castShadow = !this.xray;
-      if (v.hero) { const run = speed ? Math.min(1, m.util * 1.3) : 0, u = v.hero.uniforms; u.uRun.value += (run - u.uRun.value) * Math.min(1, dt * 1.5); u.uSpin.value += dt * 9 * u.uRun.value; } v.beacon.color.set(LEVEL[m.level]); for (const c of v.cores) { c.visible = this.xray; (c.material as THREE.ShaderMaterial).uniforms.uRun.value = speed ? Math.min(1, m.util * 1.3) : 0; }
-      if (v.roof) { const f = vol(m.ins[0].m) / 150; v.roof.position.y = (0.2 + f * 1.5) * TILE; (v.roof.material as THREE.MeshStandardMaterial).color.set(f > 0.001 ? describe(m.ins[0].m).color : '#77746c'); }
-      if (v.flame && v.glow) { const p = Math.min(1, m.inFlow[0] / 2.5), on = m.inFlow[0] > 0.02 ? 0.35 + 0.65 * p : 0.12; (v.flame.material as THREE.ShaderMaterial).uniforms.uPower.value = Math.min(1, on * 2); v.flame.scale.setScalar(on * 1.1 + 0.08); v.flame.rotation.y = Math.atan2(this.cam.position.x - v.flame.position.x, this.cam.position.z - v.flame.position.z); (v.glow.material as THREE.ShaderMaterial).uniforms.uPower.value = on * (0.2 + 0.5 * (1 - day)); v.glow.quaternion.copy(this.cam.quaternion); if (on > fire) { fire = on; this.flareLight.position.copy(v.glow.position); } }
+      if (v.hero) { const run = speed ? Math.min(1, m.util * 1.3) : 0, u = v.hero.uniforms; u.uRun.value += (run - u.uRun.value) * Math.min(1, dt * 1.5); u.uSpin.value += dt * 9 * u.uRun.value; this.fx.paint(w, m, u); } v.beacon.color.set(LEVEL[m.level]); for (const c of v.cores) { c.visible = this.xray; (c.material as THREE.ShaderMaterial).uniforms.uRun.value = speed ? Math.min(1, m.util * 1.3) : 0; }
+      if (v.roof) { v.roof.visible = m.damage < 0.35 || m.mend > 0.6; const f = vol(m.ins[0].m) / 150; v.roof.position.y = (0.2 + f * 1.5) * TILE; (v.roof.material as THREE.MeshStandardMaterial).color.set(f > 0.001 ? describe(m.ins[0].m).color : '#77746c'); }
+      if (v.flame && v.glow) { const p = Math.min(1, m.inFlow[0] / 2.5), on = Math.max(m.inFlow[0] > 0.02 ? 0.35 + 0.65 * p : 0.12, w.surge * 1.9); (v.flame.material as THREE.ShaderMaterial).uniforms.uPower.value = Math.min(1, on * 2); v.flame.scale.setScalar(on * 1.1 + 0.08); v.flame.rotation.y = Math.atan2(this.cam.position.x - v.flame.position.x, this.cam.position.z - v.flame.position.z); (v.glow.material as THREE.ShaderMaterial).uniforms.uPower.value = on * (0.2 + 0.5 * (1 - day)); v.glow.quaternion.copy(this.cam.quaternion); if (on > fire) { fire = on; this.flareLight.position.copy(v.glow.position); } }
     }); this.flareLight.intensity = fire > 0.2 ? fire * (0.9 + 0.1 * Math.sin(this.clock * 13)) * (1 - 0.8 * day) * 2600 : 0;
     w.links.forEach((l, i) => { const v = this.lviews[i], on = l.flow > 0.02, u = v.mat.uniforms; v.phase += dt * Math.min(3, speed) * (on ? 0.2 + Math.min(1, l.flow / 25) * 0.7 : 0); u.uPhase.value = v.phase; u.uFlow.value = on ? l.flow : 0; u.uLit.value = sel === l ? 0.7 : this.lit.has(l.id) ? 0.35 + 0.3 * Math.sin(this.clock * 4) : 0; u.uColor.value.set(vol(l.sample) > 1e-6 ? describe(l.sample).color : '#77736a'); });
     const pw = this.plume.geometry.getAttribute('aPower') as THREE.BufferAttribute; for (const o of this.owners) for (let i = 0; i < o.n; i++) pw.setX(o.from + i, Math.min(1, o.m.util * 1.4)); pw.needsUpdate = true; (this.plume.material as THREE.ShaderMaterial).uniforms.uScale.value = (innerHeight * this.r.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
-    this.jobs(w); this.r.render(this.scene, this.cam);
+    this.jobs(w); this.fx.update(w, speed ? dt : 0, this.cam, day); this.fx.rattle(this.cam, this.cam.position.distanceTo(this.fx.epicentre)); this.r.render(this.scene, this.cam);
   }
 }

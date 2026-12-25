@@ -39,7 +39,7 @@ browser with WebGL2.
 
 On site: W A S D to walk, Shift to run, Space to jump, E to climb or open controls, C for first or third person.
 On the tour: N next stop, B back, G go there now, H end the tour.
-Hold E beside a leak or a stuck valve to fix it. Picture quality and sound are in the menu.
+Hold E beside a leak or a stuck valve to fix it, or at a red fire monitor to spray water. Picture quality and sound are in the menu.
 
 ## Test
 
@@ -67,4 +67,5 @@ npm run viewer
 - [The first blueprint model, frozen](prototypes/blueprint-v1/README.md)
 - [How the 3D units are made](docs/MODELS.md)
 - [How the units become a walkable refinery](docs/ASSEMBLY.md)
+- [Fires, explosions, and gas releases](docs/DISASTERS.md)
 - [Refining facts and numbers](docs/DOMAIN.md)

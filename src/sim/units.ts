@@ -13,7 +13,7 @@ export interface UnitDef {
 }
 const L = (name: string, y: number): PortDef => ({ name, x: -1, y, dx: -1, dy: 0 });
 const R = (name: string, w: number, y: number, gas = false): PortDef => ({ name, x: w, y, dx: 1, dy: 0, gas });
-const load: Control = { key: 'load', label: 'Throughput', min: 30, max: 120, step: 5, def: 100, unit: '%', help: 'Above 100% the unit makes more but separates or reacts less well.' };
+const load: Control = { key: 'load', label: 'Throughput', min: 30, max: 120, step: 5, def: 100, unit: '%', help: 'Above 100% the unit makes more but separates or reacts less well. Above 110% it wears, and can catch fire.' };
 const part = (m: Material, v: number) => { const t = vol(m); return t > 0 ? scaled(m, v / t) : empty(); };
 const share = (have: number, want: number) => Math.min(1, have / want) < 0.98;
 

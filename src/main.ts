@@ -11,6 +11,7 @@ import { Command, apply } from './sim/commands';
 import { complex, simple } from './sim/scenarios';
 import { describe } from './sim/material';
 import { UNITS, unit } from './sim/units';
+import { describeDisaster, ignite, repair, rupture } from './sim/disaster';
 import { Link, Machine, Port, TICKS_PER_DAY, World } from './sim/world';
 import { UI, gist, h } from './ui/ui';
 
@@ -25,12 +26,12 @@ const mouse = { x: 0, y: 0, over: false }, keys = new Set<string>();
 const select = (s: Machine | Link | null) => { sel = s; ui.inspect(s); };
 const setTool = (t: string | null) => { tool = t; from = null; scene.portState.from = undefined; scene.showPath(null); if (t) select(null); refresh(); };
 let fresh = false; document.addEventListener('pointerlockchange', () => { fresh = true; });
-let visiting = 0, work = 0, field: Field | null = null, walking = false, jump = false, look: { x: number; y: number } | null = null;
+let visiting = 0, fighting = 0, hosing = 0, alarm = 0, work = 0, field: Field | null = null, walking = false, jump = false, look: { x: number; y: number } | null = null;
 const gov = new Governor(), sound = new Sound(), act = (c: Command) => apply(world, c), prefs = (k: string, v?: string) => { try { if (v !== undefined) localStorage.setItem(k, v); return localStorage.getItem(k); } catch { return null; } };
 const useQuality = () => { scene.quality(QUALITY[gov.level]); field?.quality(QUALITY[gov.level]); };
 { const q = prefs('refinery-sim-quality'); if (q === 'low' || q === 'medium' || q === 'high') gov.set(q); sound.on = prefs('refinery-sim-sound') !== 'off'; }
 const ui = new UI({
-  act, visit: i => { visiting = i.id; setWalk(true); }, quality: v => { if (v) { gov.set(v as any); prefs('refinery-sim-quality', v); useQuality(); } return gov.choice; }, sound: v => { if (v !== undefined) { sound.on = v; prefs('refinery-sim-sound', v ? 'on' : 'off'); } return sound.on; },
+  act, fight: d => { fighting = d.id; setWalk(true); }, visit: i => { visiting = i.id; setWalk(true); }, quality: v => { if (v) { gov.set(v as any); prefs('refinery-sim-quality', v); useQuality(); } return gov.choice; }, sound: v => { if (v !== undefined) { sound.on = v; prefs('refinery-sim-sound', v ? 'on' : 'off'); } return sound.on; },
   walk: v => { if (v !== undefined && v !== walking) setWalk(v); return walking; },
   world: () => world, select, tool: setTool, focus: m => { if (walking) { field!.spawn(world, m); select(m); return; } scene.focus.set(m.x + 2, 0, m.y + 2); scene.pan(0, 0); select(m); }, current: () => tool, selection: () => sel, remove, refresh,
   speed: n => { if (n !== undefined) { if (n) last = n; speed = n; } return speed; }, xray: v => { if (v !== undefined) { scene.xray = v; if (field) field.xray = v; } return scene.xray; },
@@ -42,19 +43,29 @@ const lock = () => { try { Promise.resolve(canvas.requestPointerLock()).catch(()
 /** Step down into the plant, or back up to the blueprint. Both draw the same running world. */
 function setWalk(on: boolean) {
   setTool(null); walking = on; keys.clear(); fade.classList.add('on');
-  setTimeout(() => { if (walking !== on) return; if (on) { if (!field) { field = new Field(scene.renderer); field.quality(QUALITY[gov.level]); } sound.start(); field.xray = scene.xray; const job = world.incidents.find(i => i.id === visiting); visiting = 0; if (job) field.spawnNear(world, job); else field.spawn(world, sel && !('path' in sel) ? sel : null, { x: scene.focus.x, y: scene.focus.z }); lock(); } else { if (locked()) document.exitPointerLock(); if (field) { const t = field.tile(); scene.focus.set(t.x, 0, t.y); scene.pan(0, 0); } } if (!on) sound.mix(0, 0, 0); gov.pause(); ui.field(on); shown = on; canvas.style.cursor = on ? 'none' : 'default'; fade.classList.remove('on'); }, 230);
+  setTimeout(() => { if (walking !== on) return; if (on) { if (!field) { field = new Field(scene.renderer); field.quality(QUALITY[gov.level]); field.fx.onBlast = (at, k) => sound.boom(k, at.distanceTo(field!.cam.position)); } sound.start(); field.xray = scene.xray; const job = world.incidents.find(i => i.id === visiting); visiting = 0; const fire = world.disasters.find(d => d.id === fighting); fighting = 0; if (fire) field.spawnFight(world, fire); else if (job) field.spawnNear(world, job); else field.spawn(world, sel && !('path' in sel) ? sel : null, { x: scene.focus.x, y: scene.focus.z }); lock(); } else { if (locked()) document.exitPointerLock(); if (field) { const t = field.tile(); scene.focus.set(t.x, 0, t.y); scene.pan(0, 0); } } if (!on) { sound.mix(0, 0, 0); sound.fire(0, 0); hose(0); danger.style.opacity = '0'; } gov.pause(); ui.field(on); shown = on; canvas.style.cursor = on ? 'none' : 'default'; fade.classList.remove('on'); }, 230);
 }
 let shown = false;
+const danger = document.body.appendChild(h('div', { id: 'danger' }));
+/** Tell the world when the player's water starts or stops reaching a fire. */
+function hose(id: number) { if (id === hosing) return; if (hosing) act({ do: 'hose', id: hosing, on: false }); hosing = id; if (id) act({ do: 'hose', id, on: true }); }
+/** Fighting a fire from its monitor. Returns true while there is one to fight, so smaller jobs wait. */
+function fightFrame(f: Field) {
+  const q = f.fight(world), on = !!q?.near && keys.has('e') && !ui.busy; f.fx.spray = on ? { id: q!.disaster.id, dir: f.sprayDir() } : null; hose(on && f.fx.struck && speed ? q!.disaster.id : 0);
+  const e = f.fx.exposure(world, f.body), max = Math.max(e.heat, e.gas); danger.style.opacity = String(Math.min(1, max * 1.3)); danger.className = e.gas > e.heat ? 'gas' : ''; sound.fire(speed ? Math.min(1, e.roar * 1.4) : 0, on ? 1 : 0); if (!q) return false; const now = performance.now(); if (now - uiAt <= 160 && !on) return true;
+  const a = q.turn, way = Math.abs(a) < 0.45 ? 'ahead' : Math.abs(a) > 2.4 ? 'behind you' : a > 0 ? 'to your left' : 'to your right', d = q.disaster, gas = d.kind === 'gas';
+  ui.job([h('span', { className: 'bad' }, describeDisaster(world, d)), h('small', {}, max > 0.45 ? (gas ? 'You are in the gas. Get out.' : 'Too hot. Step back.') : on ? (f.fx.struck ? 'On target. Hold it there.' : 'Missing. Look higher or lower until the water lands on it.') : q.near ? `Hold E to spray. Aim with the mouse at ${gas ? 'the cloud’s source' : 'the base of the fire'}.` : `Fire monitor ${Math.round(q.dist / 5) * 5} m, ${way}. Look for the red water cannon.`), h('div', { className: 'bar bad' }, h('i', { style: `width:${d.heat * 100}%` })), d.boom > 0.05 ? h('small', { className: 'warn' }, `${d.machine ? 'Explosion' : 'Spread'} risk ${Math.round(d.boom * 100)}%`) : null].filter(Boolean) as Node[]); return true;
+}
 const typing = () => document.activeElement?.tagName === 'INPUT';
 function walkFrame(dt: number, now: number) {
   document.body.classList.toggle('dialog', ui.busy);
   const f = field!, k = (a: string, b: string) => (keys.has(a) || keys.has(b) ? 1 : 0), inp = ui.busy ? { fwd: 0, side: 0, run: false, jump: false } : { fwd: k('w', 'arrowup') - k('s', 'arrowdown'), side: k('d', 'arrowright') - k('a', 'arrowleft'), run: keys.has('shift'), jump }; jump = false;
-  const job = f.job(world); if (job?.near && keys.has('e') && !ui.busy) { work += dt / 2.5; if (work >= 1) { act({ do: 'fix', id: job.incident.id }); work = 0; keys.delete('e'); } } else work = Math.max(0, work - dt); f.effort = work;
+  const fire = fightFrame(f), job = fire ? null : f.job(world); if (job?.near && keys.has('e') && !ui.busy) { work += dt / 2.5; if (work >= 1) { act({ do: 'fix', id: job.incident.id }); work = 0; keys.delete('e'); } } else work = Math.max(0, work - dt); f.effort = work;
   f.frame(world, dt, ui.busy ? 0 : speed, inp, sel); { const run = world.machines.reduce((a, m) => Math.max(a, m.util / (1 + Math.hypot((m.x + 2) * TILE - f.body.x, (m.y + 2) * TILE - f.body.z) / 40)), 0); sound.mix(speed ? 0.15 + run * 0.85 : 0, job?.incident.kind === 'leak' ? Math.min(1, 9 / (job.dist + 4)) : 0, speed ? f.building : 0); }
-  if (job) { const a = job.turn, way = Math.abs(a) < 0.45 ? 'ahead' : Math.abs(a) > 2.4 ? 'behind you' : a > 0 ? 'to your left' : 'to your right', leak = job.incident.kind === 'leak'; if (job.near || now - uiAt > 160) ui.job([world.describeIncident(job.incident), h('small', {}, job.near ? (leak ? 'Hold E to clamp the leak' : 'Hold E to turn the wheel') : job.dist < 25 ? (leak ? 'Close. Follow the hiss and look for the spray.' : 'Close. Look for the yellow wheel.') : `${Math.round(job.dist / 5) * 5} m, ${way}`), job.near ? h('div', { className: 'bar ok' }, h('i', { style: `width:${work * 100}%` })) : null].map(x => (typeof x === 'string' ? h('span', {}, x) : x))); } else ui.job(null);
+  if (job) { const a = job.turn, way = Math.abs(a) < 0.45 ? 'ahead' : Math.abs(a) > 2.4 ? 'behind you' : a > 0 ? 'to your left' : 'to your right', leak = job.incident.kind === 'leak'; if (job.near || now - uiAt > 160) ui.job([world.describeIncident(job.incident), h('small', {}, job.near ? (leak ? 'Hold E to clamp the leak' : 'Hold E to turn the wheel') : job.dist < 25 ? (leak ? 'Close. Follow the hiss and look for the spray.' : 'Close. Look for the yellow wheel.') : `${Math.round(job.dist / 5) * 5} m, ${way}`), job.near ? h('div', { className: 'bar ok' }, h('i', { style: `width:${work * 100}%` })) : null].map(x => (typeof x === 'string' ? h('span', {}, x) : x))); } else if (!fire) ui.job(null);
   if (now - uiAt > 160) {
     tourFrame(f); const t = f.aim(), lad = !f.body.climbing && f.body.nearLadder(f.site), tips = f.body.climbing ? 'W climbs, S goes down, Space steps onto a platform' : `${lad ? 'E climbs the ladder.  ' : ''}WASD walk, Shift run, Space jump, C first or third person, V X-ray, Tab blueprint${locked() ? '' : '.  Click to look around'}`;
-    ui.aim(!t ? null : 'path' in t ? [h('b', {}, describe(t.sample).name), h('p', {}, `${t.flow.toFixed(1)} kb/d to the ${unit(world.byId(t.b).type).name}`), h('p', {}, 'E opens controls')] : [h('b', {}, unit(t.type).name), h('p', { className: t.level }, t.text), lad ? null : h('p', {}, 'E opens controls')], tips);
+    ui.aim(!t || (fire && f.fight(world)?.near) ? null : 'path' in t ? [h('b', {}, describe(t.sample).name), h('p', {}, `${t.flow.toFixed(1)} kb/d to the ${unit(world.byId(t.b).type).name}`), h('p', {}, 'E opens controls')] : [h('b', {}, unit(t.type).name), h('p', { className: t.level }, t.text), lad ? null : h('p', {}, 'E opens controls')], tips);
   }
 }
 /** The guided walk: which unit is next, and how far along we are. */
@@ -74,7 +85,7 @@ function start(kind: string) {
   if (kind === 'tour') { tour = { at: 0, list: stops(world).map(m => m.id) }; select(null); setWalk(true); }
 }
 function frameAll() { if (!world.machines.length) { scene.focus.set(30, 0, 26); scene.setZoom(34); return; } const xs = world.machines.flatMap(m => { const s = world.size(unit(m.type), m.rot); return [m.x, m.x + s.w]; }), ys = world.machines.flatMap(m => { const s = world.size(unit(m.type), m.rot); return [m.y, m.y + s.h]; }), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); scene.setZoom(Math.max((y1 - y0) * 0.95 + 14, ((x1 - x0) + 5) / (Math.max(400, innerWidth - 330) / innerHeight))); const px = scene.zoom / innerHeight; scene.focus.set((x0 + x1) / 2 - 155 * px, 0, (y0 + y1) / 2 + 20 * px); scene.pan(0, 0); }
-function remove() { if (!sel) return; act('path' in sel ? { do: 'unlink', id: sel.id } : { do: 'remove', id: sel.id }); select(null); refresh(); }
+function remove() { if (!sel) return; const no = act('path' in sel ? { do: 'unlink', id: sel.id } : { do: 'remove', id: sel.id }); if (typeof no === 'string') { ui.hint(no, true); return; } select(null); refresh(); }
 function portNear(x: number, y: number) { let best: Port | null = null, d = 0.75; for (const p of world.ports()) { const e = Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y); if (e < d) { d = e; best = p; } } return best; }
 /** The port meant by the pointer: the nearest one, or a free matching port on the unit under it. */
 function target(): Port | null {
@@ -110,7 +121,7 @@ addEventListener('resize', () => scene.resize()); addEventListener('blur', () =>
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); if (ui.busy) { if (k === 'escape') ui.close(); return; } if (e.ctrlKey || e.metaKey || e.altKey) return; const field_ = typing(); keys.add(k); if (k === 'tab') { e.preventDefault(); setWalk(!walking); return; }
-  if (walking && field) { if (k === ' ') { e.preventDefault(); jump = true; } else if (k === 'c') field.third = !field.third; else if (k === 'e') { const l = !field.body.climbing && field.body.nearLadder(field.site), t = field.aim(); if (field.job(world)?.near) { /* held, handled each frame */ } else if (l) field.body.grab(l); else if (t) { select(t); if (locked()) document.exitPointerLock(); canvas.style.cursor = 'default'; } } else if (k === 'n') tourStep(1); else if (k === 'b') tourStep(-1); else if (k === 'g' && tour) field.spawn(world, world.byId(tour.list[tour.at])); else if (k === 'h') tour = null; else if (k === 'v') ui_xray(); else if (k === 'f') { if (locked()) document.exitPointerLock(); ui.finance(); } else if (k === 'escape') select(null); return; }
+  if (walking && field) { if (k === ' ') { e.preventDefault(); jump = true; } else if (k === 'c') field.third = !field.third; else if (k === 'e') { const l = !field.body.climbing && field.body.nearLadder(field.site), t = field.aim(); if (field.job(world)?.near || field.fight(world)?.near) { /* held, handled each frame */ } else if (l) field.body.grab(l); else if (t) { select(t); if (locked()) document.exitPointerLock(); canvas.style.cursor = 'default'; } } else if (k === 'n') tourStep(1); else if (k === 'b') tourStep(-1); else if (k === 'g' && tour) field.spawn(world, world.byId(tour.list[tour.at])); else if (k === 'h') tour = null; else if (k === 'v') ui_xray(); else if (k === 'f') { if (locked()) document.exitPointerLock(); ui.finance(); } else if (k === 'escape') select(null); return; }
   if (k === ' ') { e.preventDefault(); (document.activeElement as HTMLElement)?.blur(); speed = speed ? 0 : last; } else if (k === 'escape') cancel(); else if (k === 'r' && tool) { rot = (rot + 1) % 4; refresh(); } else if (k === 'delete' || k === 'x') remove(); else if (k === 'v') scene.xray = !scene.xray; else if (k === 'f') ui.finance(); else if (!field_) { const i = '1234567890-='.indexOf(k), u = i >= 0 ? UNITS[i] : null; if (u && world.canBuild(u.type) && world.cash >= u.cost) setTool(u.type); }
 });
 
@@ -118,6 +129,8 @@ const ui_xray = () => { scene.xray = !scene.xray; if (field) field.xray = scene.
 let prev = performance.now(), owed = 0, uiAt = 0, saveAt = prev;
 function loop(now: number) {
   if (gov.frame((now - prev) / 1000)) useQuality(); const dt = Math.min(0.1, (now - prev) / 1000); prev = now; if (!ui.busy) { owed += dt * speed * TICKS_PER_DAY / SECONDS_PER_DAY; const until = performance.now() + 14; while (owed >= 1) { world.step(); owed--; if (performance.now() > until) { owed = 0; break; } } }
+  // A new fire drops the game to normal speed, so there is time to react.
+  { const last = world.disasters.at(-1)?.id ?? 0; if (last > alarm && speed > 1 && !viewing) speed = 1; alarm = last; }
   if (shown && field) { walkFrame(dt, now); if (now - uiAt > 160) { uiAt = now; ui.tick(); } if (now - saveAt > 10000) { saveAt = now; if (!viewing && world.machines.length) store.set(world.save()); } requestAnimationFrame(loop); return; }
   const c = world.goal === 0 && !world.sandbox ? coach(world) : null; scene.portState.hint = c?.ports ? new Set(c.ports) : undefined;
   const s = scene.zoom * dt * 0.75; if (keys.size && !ui.busy) scene.pan(((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0)) * s, ((keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0)) * s);
@@ -129,5 +142,6 @@ function loop(now: number) {
 addEventListener('pagehide', () => { if (!viewing && world.machines.length) store.set(world.save()); });
 /** Used by the browser tests. */
 document.getElementById('loading')?.remove();
-(window as any).game = { get world() { return world; }, get field() { return field; }, walk: setWalk, act, quality: (q: any) => { gov.set(q); useQuality(); }, get tour() { return tour; }, scene, start, ui, run: (days: number) => { for (let i = 0; i < days * TICKS_PER_DAY; i++) world.step(); }, select };
+(window as any).game = { get world() { return world; }, get field() { return field; }, walk: setWalk, act, quality: (q: any) => { gov.set(q); useQuality(); }, get tour() { return tour; }, ignite, rupture, repair, scene, start, ui, run: (days: number) => { for (let i = 0; i < days * TICKS_PER_DAY; i++) world.step(); }, select };
+if (import.meta.env.MODE === 'drill') void import('./ui/drill').then(d => { start('complex'); for (let i = 0; i < TICKS_PER_DAY; i++) world.step(); ui.close(); d.drillPanel(() => world, () => (sel && !('path' in sel) ? sel : null), m => { if (!walking) { scene.focus.set(m.x + 2, 0, m.y + 2); scene.setZoom(Math.min(scene.zoom, 26)); } }); });
 useQuality(); ui.menu(); requestAnimationFrame(loop);

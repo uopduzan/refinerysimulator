@@ -115,6 +115,7 @@ Each end drops to a nozzle with a block valve.
 | Watch drones print a new unit | Built |
 | Find and clamp a leak | Built |
 | Free a stuck valve | Built |
+| Put out a fire with a water monitor | Built, see [DISASTERS.md](DISASTERS.md) |
 | Light a furnace after building it or after a trip | Next |
 | Switch to the spare pump when one fails | Next |
 | Open a bypass so a unit can be repaired while running | Later |
