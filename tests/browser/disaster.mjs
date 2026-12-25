@@ -1,4 +1,4 @@
-// Fires, explosions, firefighting, and rebuilding. Run: npm run build && node tests/browser/disaster.mjs [screenshot folder] [fight|crew|blast|kinds]
+// Fires, explosions, firefighting, and rebuilding. Run: npm run build && node tests/browser/disaster.mjs [screenshot folder] [fight|crew|blast|plant|kinds]
 import { createRequire } from 'module';
 let pw; for (const base of [import.meta.url, '/opt/node22/lib/node_modules/']) { try { pw = createRequire(base)('playwright'); break; } catch { /* try the next place */ } }
 const out = process.argv[2] === '-' ? '' : process.argv[2], only = process.argv[3], b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 1280, height: 760 } });
@@ -22,6 +22,12 @@ if (want('blast')) {
   await fresh(); await p.evaluate(u => { const d = game.ignite(game.world, eval(u)); d.heat = 0.9; d.boom = 0.98; }, unit); await wait(() => game.world.blasts.length, 'an unattended fire explodes'); await p.waitForTimeout(700); await shot('blast');
   ok(await p.evaluate(u => eval(u).damage === 1, unit), 'the unit is wrecked'); await p.evaluate(() => { for (const d of game.world.disasters) d.heat = 1e-6, d.hose = true; }); await alert('Repair'); await wait(() => /Drones are repairing/.test(document.querySelector('#alerts').textContent), 'drones start');
   await p.evaluate(() => game.run(0.6)); await p.waitForTimeout(400); await shot('rebuild'); await p.evaluate(() => game.run(1.5)); await wait(() => game.world.machines.every(m => !m.damage), 'the unit is rebuilt');
+}
+if (want('plant')) { // The firewater monitors that already stand around the plant also put fires out.
+  await p.evaluate(() => { game.start('complex'); game.run(1); game.world.hazards = false; }); await p.evaluate(() => game.walk(true)); await wait(() => game.field?.layout && document.body.classList.contains('field'), 'on site');
+  ok(await p.evaluate(() => game.world.machines.every(m => { const w = game.world, d = game.ignite(w, m); if (!d) return true; const q = game.field.fx.post(w, d), v = q && q.nozzle.clone().set(Math.sin(q.yaw), 0.25, Math.cos(q.yaw)).normalize().multiplyScalar(33), hit = q && game.field.fx.reach(w, q.nozzle, v); w.disasters = []; m.damage = 0; return hit === d.id; })), 'every unit has a monitor that can reach it');
+  const found = await p.evaluate(() => { const f = game.field, w = game.world; let best = null; for (const i of f.layout.items) if (i.name === 'monitor') for (const m of w.machines) { if (['terminal', 'dock', 'flare', 'tank'].includes(m.type)) continue; const x = (m.x + 2) * 8, z = (m.y + 2) * 8, d = Math.hypot(x - i.x, z - i.z); if (!best || d < best.d) best = { i, m, x, z, d }; } if (!best || best.d > 45) return false; game.ignite(w, best.m); const b = f.body; b.x = best.i.x; b.z = best.i.z; b.y = 0; b.climbing = null; b.settle(f.site); b.yaw = Math.atan2(best.i.x - best.x, best.i.z - best.z); b.pitch = 0; return true; }); ok(found, 'a monitor stands near a unit');
+  await wait(() => game.field.usable()?.kind === 'monitor', 'the plant monitor is offered'); await p.keyboard.press('e'); await wait(() => game.world.disasters[0]?.hose, 'its water reaches the fire'); await shot('plant-monitor'); await wait(() => !game.world.disasters.length, 'it puts the fire out'); await p.evaluate(() => game.walk(false)); await wait(() => !document.body.classList.contains('field'), 'back to the blueprint');
 }
 if (want('kinds')) for (const site of [false, true]) {
   await p.evaluate(() => { game.start('complex'); game.run(1); game.world.hazards = false; }); if (site) { await p.evaluate(() => game.walk(true)); await wait(() => game.field && document.body.classList.contains('field'), 'on site'); }

@@ -65,7 +65,7 @@ export function heroMaterial(m: Model): HeroMaterial {
   material.onBeforeCompile = s => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', /* glsl */`#include <common>
-      attribute vec3 surf; uniform float uSpin,uScorch,uMend; ${NOISE.slice(0, NOISE.indexOf('/*'))} varying vec3 vP,vNo; varying vec2 vM,vW; flat varying float vC;`)
+      attribute vec3 surf; uniform float uSpin; uniform float uScorch,uMend; ${NOISE.slice(0, NOISE.indexOf('/*'))} varying vec3 vP,vNo; varying vec2 vM,vW; flat varying float vC;`)
       .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
       vM=uv*128.; vW=surf.xy/255.; vC=surf.z; vNo=normal;
       if(surf.z>6.5&&surf.z<7.5){ vec2 o=vec2(vM.x-50.,50.-vM.y); float c=cos(uSpin),n=sin(uSpin); transformed.xz+=(vec2(c*o.x-n*o.y,n*o.x+c*o.y)-o)/8.; }

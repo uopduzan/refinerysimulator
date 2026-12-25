@@ -115,7 +115,7 @@ def forklift(k):
     k.box((-.3, 0, .65), (1.8, 1.1, .7), 'rail', CLEAN, bevel=.08); k.box((-1.1, 0, .85), (.4, 1.1, .8), 'dark'); [k.beam((x, y, 1.), (x * .9, y, 2.15), .07, 'dark', 'L') for x in (-.8, .5) for y in (-.48, .48)]; k.box((-.15, 0, 2.17), (1.5, 1.1, .06), 'dark'); k.box((-.35, 0, 1.15), (.5, .5, .15), 'black', RUBBER); k.box((-.6, 0, 1.45), (.1, .5, .5), 'black', RUBBER)
     [k.box((.75, y, 1.3), (.1, .1, 2.4), 'dark') for y in (-.35, .35)]; [k.box((1.35, y, .1), (1.1, .12, .05), 'dark') for y in (-.28, .28)]; k.box((.83, 0, .4), (.05, .95, .55), 'dark'); [wheel(k, x, s * .5, r, .2, s) for x, r in ((.45, .33), (-.85, .25)) for s in (-1, 1)]
 
-@asset(16, 6)
+@asset(16, 7)
 def crane(k):
     """Mobile crane with its lattice boom up."""
     k.box((0, 0, 1.15), (9.5, 2.4, .6), 'rail', CLEAN); k.box((4.4, 0, 1.75), (1.5, 2.4, 1.5), 'rail', CLEAN, bevel=.1); k.box((5.1, 0, 2.05), (.14, 2.1, .7), '#1d262c', GLASS)

@@ -10,7 +10,7 @@
     "drill": "vite --open --mode drill",
     "build:drill": "vite build --mode drill --outDir dist-drill",
     "test": "vitest run",
-    "test:browser": "node tests/browser/play.mjs && node tests/browser/walk.mjs && node tests/browser/jobs.mjs && node tests/browser/tour.mjs && node tests/browser/disaster.mjs",
+    "test:browser": "node tests/browser/play.mjs && node tests/browser/walk.mjs && node tests/browser/jobs.mjs && node tests/browser/tour.mjs && node tests/browser/site.mjs && node tests/browser/disaster.mjs",
     "models": "node assets/compress.mjs",
     "scenery": "SRC=build-scenery OUT=scenery node assets/compress.mjs",
     "check:models": "REPORT=1 vitest run tests/assets.test.ts",

@@ -272,4 +272,6 @@ Each one ends with something you can try, and a decision to continue or change c
 | Building on site | Open. The prototype builds only in the blueprint |
 | Construction | Printed by drones over one to three minutes |
 | Lab samples | Automatic |
+| Space between the units | Filled automatically with roads, buildings, tanks, and vehicles. See [SITE.md](SITE.md) |
+| Support buildings | Open. Free scenery for now. They could become things players build |
 | What walking is for | Leaks, valves, furnaces, pumps, and watching construction. See section 4 |

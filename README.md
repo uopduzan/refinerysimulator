@@ -6,7 +6,9 @@ Planned for Steam.
 
 ![The blueprint view](docs/images/complex-refinery.png)
 
-![The same plant on site](docs/images/on-site-day.png)
+![The same plant on site](docs/images/site-overview.jpg)
+
+![Driving through it](docs/images/site-driving.jpg)
 
 ## Play the prototype
 
@@ -37,8 +39,9 @@ browser with WebGL2.
 | F | Finances |
 | Tab | Switch between the blueprint and the site |
 
-On site: W A S D to walk, Shift to run, Space to jump, E to climb or open controls, C for first or third person.
+On site: W A S D to walk, Shift to run, Space to jump, E to climb, drive, or open controls, C for first or third person.
 On the tour: N next stop, B back, G go there now, H end the tour.
+Driving: W A S D, Space to brake, E to get out. See [docs/SITE.md](docs/SITE.md) for what else you can use.
 Hold E beside a leak or a stuck valve to fix it, or at a red fire monitor to spray water. Picture quality and sound are in the menu.
 
 ## Test

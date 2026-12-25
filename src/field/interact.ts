@@ -1,0 +1,47 @@
+/** Things on the site you can use: the control room wall, firewater monitors, and the gate. */
+import * as THREE from 'three';
+import { shared } from '../render/shaders';
+import { unit } from '../sim/units';
+import { World } from '../sim/world';
+import type { Item, Layout } from './layout';
+
+const COLOR: Record<string, string> = { ok: '#59d98a', warn: '#ffb02e', bad: '#ff5a45', idle: '#7f8a90' };
+/** The big screens in the control room. They show the running plant. */
+export class Wall {
+  private c = document.createElement('canvas'); private tex: THREE.CanvasTexture; mesh: THREE.Mesh; private at = -9; item: Item | null = null;
+  constructor() { this.c.width = 2048; this.c.height = 464; this.tex = new THREE.CanvasTexture(this.c); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 8; this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(12.8, 2.9), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: false })); this.mesh.visible = false; }
+  lay(l: Layout) { const i = (this.item = l.items.find(i => i.name === 'control') ?? null); this.mesh.visible = !!i; if (i) { const p = this.to(0, -5.02); this.mesh.position.set(p.x, 2.47, p.z); this.mesh.rotation.y = i.turn; } }
+  /** From the building's own metres (south is +z) to the site. */
+  to(x: number, z: number) { const i = this.item!, c = Math.cos(i.turn), s = Math.sin(i.turn); return { x: i.x + x * c + z * s, z: i.z - x * s + z * c }; }
+  frame(w: World, clock: number, eye: { x: number; z: number }) {
+    if (!this.item || clock - this.at < 1 || Math.hypot(eye.x - this.item.x, eye.z - this.item.z) > 45) return; this.at = clock; const g = this.c.getContext('2d')!, font = (n: number, b = 600) => (g.font = `${b} ${n}px "Barlow Semi Condensed", "Arial Narrow", sans-serif`), t = (s: string, x: number, y: number, c = '#d6e4e8') => { g.fillStyle = c; g.fillText(s, x, y); };
+    g.fillStyle = '#0b1518'; g.fillRect(0, 0, 2048, 464); g.textBaseline = 'middle'; g.fillStyle = '#12252b'; g.fillRect(0, 0, 2048, 64); font(40, 700); t('Plant overview', 28, 34); g.textAlign = 'right'; t(`Day ${Math.floor(w.day) + 1}   $${Math.round(w.cash).toLocaleString('en-US')}k`, 2020, 34, '#ffd27a'); g.textAlign = 'left';
+    const list = w.machines, cols = Math.min(5, Math.max(1, Math.ceil(list.length / 9))), cw = 2048 / cols; list.slice(0, cols * 9).forEach((m, i) => { const x = Math.floor(i / 9) * cw + 28, y = 92 + (i % 9) * 42; g.fillStyle = COLOR[m.level]; g.beginPath(); g.arc(x + 8, y, 8, 0, 7); g.fill(); font(26); t(unit(m.type).name, x + 28, y, '#c4d3d8'); const bw = cw * 0.26, bx = x + cw - bw - 60; g.fillStyle = '#1d343b'; g.fillRect(bx, y - 9, bw, 18); g.fillStyle = COLOR[m.level]; g.fillRect(bx, y - 9, bw * Math.min(1, m.util), 18); }); if (!list.length) { font(34); t('No units running yet. Build your first one from the blueprint.', 28, 130, '#9fb2b8'); } this.tex.needsUpdate = true;
+  }
+}
+
+/** Water from a firewater monitor, aimed by whoever holds it. */
+export class Jet {
+  points: THREE.Points; item: Item | null = null; private m: THREE.ShaderMaterial; power = 0;
+  constructor() {
+    const n = 1500, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSeed', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, () => Math.random()), 3));
+    this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...shared, uScale: { value: 1 }, uDir: { value: new THREE.Vector3() }, uPower: { value: 0 } },
+      vertexShader: /* glsl */`attribute vec3 aSeed; uniform float uTime,uScale,uPower; uniform vec3 uDir; varying float vA; void main(){ float a=fract(uTime*.42+aSeed.x), t=a*3.6; vec3 v=normalize(uDir+(aSeed-.5)*.055)*(33.+aSeed.y*3.)*uPower; vec3 p=position+v*t*(1.-.09*t)+vec3(0.,-4.9*t*t,0.); p+=(aSeed.zxy-.5)*a*a*5.; vA=smoothstep(0.,.02,a)*(1.-a*.75)*step(-.2,p.y+modelMatrix[3].y)*uPower; vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=min(220.,(.12+a*1.7)*uScale/max(.5,-mv.z)); }`,
+      fragmentShader: /* glsl */`uniform float uDay; varying float vA; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(mix(vec3(.16,.19,.23),vec3(.86,.93,.97),uDay),smoothstep(1.,.15,d)*vA*.42); }` });
+    this.points = new THREE.Points(g, this.m); this.points.frustumCulled = false; this.points.renderOrder = 6; this.points.visible = false;
+  }
+  frame(dt: number, dir: THREE.Vector3, scale: number) {
+    this.power += ((this.item ? 1 : 0) - this.power) * Math.min(1, dt * 3); this.points.visible = this.power > 0.03; if (this.item) { const d = dir.clone(); d.y = Math.max(-0.1, d.y + 0.22); d.normalize(); this.points.position.set(this.item.x + d.x * 0.8, 1.5, this.item.z + d.z * 0.8); this.m.uniforms.uDir.value.copy(d); } this.m.uniforms.uPower.value = this.power; this.m.uniforms.uScale.value = scale;
+  }
+}
+
+/** The arm across the entrance. It lifts for anyone who comes close. */
+export class Gate {
+  group = new THREE.Group(); private arm = new THREE.Group(); private up = 0;
+  constructor() {
+    const mat = (c: string) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }), box = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, 0.4), mat('#e0a51c')); box.position.set(0, 0.55, -0.35); this.group.add(box, this.arm); this.arm.position.set(0, 1.05, 0);
+    for (let i = 0; i < 9; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.78), mat(i % 2 ? '#e9e6dd' : '#b3261c')); b.position.z = i * 0.78 + 0.2; this.arm.add(b); } this.group.traverse(o => { o.castShadow = true; });
+  }
+  lay(l: Layout) { this.group.visible = !!l.gate; if (l.gate) this.group.position.set(l.gate.x - 8, 0, l.gate.z - 3.3); }
+  frame(dt: number, near: { x: number; z: number }[]) { const p = this.group.position, on = near.some(n => Math.abs(n.x - p.x) < 15 && Math.abs(n.z - p.z - 3) < 6); this.up += ((on ? 1 : 0) - this.up) * Math.min(1, dt * 2.2); this.arm.rotation.x = -this.up * 1.35; }
+}
