@@ -32,7 +32,7 @@ Check the current licence and royalty terms on Epic's site before committing mon
 7. Four quality levels, from Low to Epic
 8. Two players connected on one site
 
-Dimensions come from the unit recipes in `src/render/models.ts`. One blueprint tile is 6 meters.
+Dimensions come from the delivered models, see [ASSEMBLY.md](ASSEMBLY.md). One blueprint tile is 8 meters.
 
 ## Pass marks
 

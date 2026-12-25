@@ -2,3 +2,7 @@
 *.pdf
 node_modules/
 dist/
+dist-viewer/
+# Intermediate model files; assets/models holds the ones the game ships
+assets/build/
+__pycache__/

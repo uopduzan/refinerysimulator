@@ -5,7 +5,7 @@ const out = process.argv[2] === '-' ? '' : process.argv[2], only = process.argv[
 const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
 const detail = r => p.evaluate(r => game.scene.renderer.setPixelRatio(r), r), shot = async n => { if (!out) return; await detail(1); await p.waitForTimeout(1500); await p.screenshot({ path: `${out}/${n}.png` }); await detail(0.2); };
 const ok = (v, m) => { if (!v) { console.error('FAIL', m, errors); process.exit(1); } }, wait = f => p.waitForFunction(f, null, { timeout: 25000 });
-await p.goto(new URL('../../dist/index.html', import.meta.url).href); await p.evaluate(() => game.quality('medium')); await detail(0.2); await p.click('text=New game');
+await p.goto(new URL('../../dist/index.html', import.meta.url).href); await p.waitForFunction(() => window.game); await p.evaluate(() => game.quality('medium')); await detail(0.2); await p.click('text=New game');
 const walkIn = async () => { await p.evaluate(() => game.walk(true)); await wait(() => document.body.classList.contains('field') && game.field); }, walkOut = async () => { await p.evaluate(() => game.walk(false)); await wait(() => !document.body.classList.contains('field')); };
 if (!only || only === 'build') {
   await p.evaluate(() => { const w = game.world; w.cash = 1e4; const t = game.act({ do: 'build', type: 'terminal', x: 30, y: 25, rot: 0 }), c = game.act({ do: 'build', type: 'cdu', x: 38, y: 23, rot: 0 }); game.act({ do: 'connect', a: t.id, ap: 0, b: c.id, bp: 0 }); game.run(0.28); });

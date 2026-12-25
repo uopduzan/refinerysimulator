@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Refinery unit viewer</title>
+<meta name="claude:search" content="Refinery unit viewer, an interactive 3D inspection page for the detailed crude distillation unit in a refinery-building game. Orbit around the model, change the time of day, wet the surfaces, switch detail levels, and show the triangle mesh. Full-screen 3D scene with a dark industrial control panel.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="load">Loading the model</div>
+<section class="panel" id="bar">
+  <label for="unit" class="sr">Unit</label><select id="unit"></select>
+  <p id="stat"></p>
+  <label>Time of day <output id="hourOut"></output><input id="hour" type="range" min="0" max="24" step="0.25" value="10"></label>
+  <label>Rain on surfaces <output id="wetOut"></output><input id="wet" type="range" min="0" max="100" step="5" value="0"></label>
+  <div class="row" id="views" role="group" aria-label="Camera"></div>
+  <div class="row" id="lods" role="group" aria-label="Detail level"></div>
+  <div class="row"><button id="run" aria-pressed="true">Running</button><button id="wire" aria-pressed="false">Mesh</button><button id="turn" aria-pressed="false">Turntable</button></div>
+</section>
+<script type="module" src="/src/viewer/main.ts"></script>
+</body>
+</html>

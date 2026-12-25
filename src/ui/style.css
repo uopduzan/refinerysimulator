@@ -58,3 +58,7 @@ body.field #side { max-height: calc(100% - 84px); } body.field #log { bottom: 60
 #alerts { left: 312px; top: 64px; width: 330px; } #alerts .body + .body { border-top: 2px solid var(--edge); } .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } body.field #alerts { display: none; }
 #opts label { margin-left: 10px; } #job { position: absolute; left: 0; right: 0; top: 74px; font-size: 19px; font-weight: 600; } #job .bar { width: 240px; margin: 8px auto 0; } #job small { display: block; font-size: 16px; font-weight: 400; }
 @media (max-width: 1180px) { #alerts { left: 270px; } } @media (max-width: 900px) { #alerts { left: 6px; top: 200px; width: 240px; } }
+
+#tour { position: absolute; left: 10px; top: 64px; width: 330px; padding: 14px 16px; text-align: left; background: #1f1d19e6; border-radius: 4px; text-shadow: none; } #tour[hidden] { display: none; } #tour h2 { margin: 2px 0 6px; font-size: 24px; } #tour p { margin: 0 0 4px; } #tour div { margin-top: 8px; } #tour div p { font-size: 15px; opacity: .85; } #tour .way { margin: 10px 0 6px; color: #ffd23f; font-weight: 600; } #tour small { opacity: .75; font-size: 14px; }
+@media (max-width: 900px) { #tour { width: 230px; padding: 10px; } #tour div { display: none; } }
+body.dialog #hud { visibility: hidden; }

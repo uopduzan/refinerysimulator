@@ -7,10 +7,10 @@ import { shared } from './shaders';
 export function printable(m: THREE.MeshStandardMaterial, scale: number) {
   const uPrint = { value: 1e9 }, before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
-    before.call(m, s, r); s.uniforms.uPrint = uPrint; s.uniforms.uTime = shared.uTime;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP=(modelMatrix*vec4(position,1.)).xyz;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform float uPrint,uTime;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(vP.y>uPrint) discard;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nfloat hot=smoothstep(uPrint-${(0.32 * scale).toFixed(2)},uPrint,vP.y); totalEmissiveRadiance+=mix(vec3(1.,.35,.08),vec3(.5,.95,1.),hot*hot)*hot*hot*(1.8+.5*sin(uTime*30.+vP.x*9./${scale.toFixed(1)}));`);
+    before.call(m, s, r); s.uniforms.uPrint = uPrint; s.uniforms.uPrintTime = shared.uTime;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPrint;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPrint=(modelMatrix*vec4(position,1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPrint; uniform float uPrint,uPrintTime;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(vPrint.y>uPrint) discard;')
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nfloat hot=smoothstep(uPrint-${(0.32 * scale).toFixed(2)},uPrint,vPrint.y); totalEmissiveRadiance+=mix(vec3(1.,.35,.08),vec3(.5,.95,1.),hot*hot)*hot*hot*(1.8+.5*sin(uPrintTime*30.+vPrint.x*9./${scale.toFixed(1)}));`);
   };
   m.customProgramCacheKey = () => `print${scale}${before.toString().length}`; return uPrint;
 }

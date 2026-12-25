@@ -88,6 +88,8 @@ most from heavy crude. Tests check the main parts of this pattern. These exact f
 - Units do nothing until built, leaks cost money, stuck valves choke a line, and repairs restore both
 - Two copies of the plant stay identical when given the same commands
 - In a real browser, construction finishes, a leak and a valve are fixed by holding E, and each quality level runs
+- Every delivered 3D model fits its slab, meets its pipes, and can be walked on
+- In a real browser, the guided tour visits all 14 types of unit
 - In a real browser, key presses walk, climb, open controls, and return to the blueprint
 - In a real browser, mouse clicks build and pipe a plant that completes the first goal
 
@@ -97,7 +99,6 @@ Not tested: how the sound sounds, frame rate on a real graphics card, Firefox an
 
 - Hydrogen is bought from a hydrogen plant at a flat price
 - Units do not wear out, except the reformer's catalyst
-- Models are assembled from simple shapes in code, not made by an artist
 - Sound is generated noise, not recordings
 - There is no networking yet
 

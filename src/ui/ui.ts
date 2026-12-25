@@ -101,10 +101,11 @@ export class UI {
     if (g) { (this.goal.querySelector('.bar i') as HTMLElement).style.width = `${Math.min(100, g.progress(w) * 100)}%`; this.goal.querySelector('.bar + .soft')!.textContent = g.count(w); }
     if (c) { const e = this.goal.querySelector('#contract')!; e.querySelector('p')!.textContent = c.accepted ? `${c.done.toFixed(0)} kb delivered, ${Math.max(0, c.due - w.day).toFixed(1)} days left, bonus ${money(c.bonus)}` : `Deliver in ${c.due} days for a ${money(c.bonus)} bonus. Missing it costs ${money(c.bonus * 0.3)}.`; const i = e.querySelector('.bar i') as HTMLElement | null; if (i) i.style.width = `${Math.min(100, (c.done / c.volume) * 100)}%`; }
   }
-  private hud = h('div', { id: 'hud' }, h('div', { id: 'job' }), h('i', { id: 'cross' }), h('div', { id: 'aim' }), h('p', { id: 'walkkeys' }));
+  private hud = h('div', { id: 'hud' }, h('div', { id: 'job' }), h('section', { id: 'tour', hidden: true }), h('i', { id: 'cross' }), h('div', { id: 'aim' }), h('p', { id: 'walkkeys' }));
   /** Swap between blueprint panels and the walking view. */
   field(on: boolean) { document.body.classList.toggle('field', on); if (on) this.root.append(this.hud); else this.hud.remove(); }
   aim(kids: Kid[] | null, keys: string) { this.hud.querySelector('#aim')!.replaceChildren(...((kids ?? []).filter(Boolean) as Node[])); const k = this.hud.querySelector('#walkkeys')!; if (k.textContent !== keys) k.textContent = keys; }
+  tour(kids: Kid[] | null) { const e = this.hud.querySelector('#tour') as HTMLElement; e.hidden = !kids; e.replaceChildren(...((kids ?? []).filter(Boolean) as Node[])); }
   job(kids: Kid[] | null) { this.hud.querySelector('#job')!.replaceChildren(...((kids ?? []).filter(Boolean) as Node[])); }
   private alerts = h('section', { className: 'panel', id: 'alerts' }); private alertKey = '-';
   private incidents() {
@@ -118,7 +119,7 @@ export class UI {
   menu() {
     const go = (label: string, kind: string, cls = '') => h('button', { className: cls, onclick: () => { this.a.start(kind); this.close(); } }, label);
     this.open('Refinery Simulator', h('h1', {}, 'Build a refinery that makes money'), h('p', {}, 'Buy crude oil, separate it, upgrade the parts nobody wants, and blend fuels that meet the specification. Every unit follows real refining chemistry, so what works in the game works for the same reason in a real plant.'),
-      h('div', { className: 'acts' }, this.a.hasSave() ? go('Continue', 'continue', 'main') : null, go('New game', 'new', this.a.hasSave() ? '' : 'main'), go('Sandbox', 'sandbox'), go('Look at a simple refinery', 'simple'), go('Look at a complex refinery', 'complex'), go('Walk through a complex refinery', 'walk')),
+      h('div', { className: 'acts' }, this.a.hasSave() ? go('Continue', 'continue', 'main') : null, go('New game', 'new', this.a.hasSave() ? '' : 'main'), go('Sandbox', 'sandbox'), go('Look at a simple refinery', 'simple'), go('Look at a complex refinery', 'complex'), go('Tour a complete refinery on foot', 'tour')),
       h('div', { className: 'acts', id: 'opts' }, h('span', { style: 'align-self:center' }, 'Picture quality'), ...['auto', 'low', 'medium', 'high'].map(q => h('button', { className: this.a.quality() === q ? 'on' : '', onclick: (e: Event) => { this.a.quality(q); for (const b of (e.target as HTMLElement).parentElement!.querySelectorAll('button[data-q]')) b.classList.toggle('on', b === e.target); }, 'data-q': q }, q[0].toUpperCase() + q.slice(1))), this.check('Sound', 'Plant noise while you walk.', () => this.a.sound(), v => this.a.sound(v))),
       h('p', { className: 'soft' }, 'New game unlocks units step by step. Sandbox gives you every unit and plenty of cash. Your game saves in this browser.'),
       h('div', { className: 'slot keys' }, ...([['Click ports', 'connect orange output to blue input'], ['Right-click', 'cancel, or put down a tool'], ['Drag', 'move the view (or W A S D)'], ['Wheel', 'zoom'], ['R', 'rotate a unit before placing it'], ['Del', 'remove what is selected'], ['V', 'X-ray view'], ['Space', 'pause'], ['F', 'finances'], ['1 to 9', 'pick a unit'], ['Tab', 'walk the site, or return']] as const).map(([k, t]) => h('span', {}, h('b', {}, k), t))));

@@ -5,7 +5,7 @@ const out = process.argv[2], b = await pw.chromium.launch({ args: ['--use-angle=
 const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
 const detail = r => p.evaluate(r => game.scene.renderer.setPixelRatio(r), r), shot = async n => { if (!out) return; await detail(1); await p.waitForTimeout(900); await p.screenshot({ path: `${out}/${n}.png` }); await detail(0.2); };
 const ok = (v, m) => { if (!v) { console.error('FAIL', m, errors); process.exit(1); } }, at = () => p.evaluate(() => { const b = game.field.body; return { x: b.x, y: b.y, z: b.z, yaw: b.yaw, climbing: !!b.climbing }; });
-await p.goto(new URL('../../dist/index.html', import.meta.url).href); await detail(0.2); await p.click('text=New game'); await p.waitForTimeout(500); ok(await p.$('#build button.next[aria-label^="Crude terminal"]'), 'first hint lights the terminal button'); await shot('start');
+await p.goto(new URL('../../dist/index.html', import.meta.url).href); await p.waitForFunction(() => window.game); await detail(0.2); await p.click('text=New game'); await p.waitForTimeout(500); ok(await p.$('#build button.next[aria-label^="Crude terminal"]'), 'first hint lights the terminal button'); await shot('start');
 await p.evaluate(() => { game.start('complex'); game.run(2); }); await p.keyboard.press('Tab'); await p.waitForFunction(() => document.body.classList.contains('field')); await p.waitForTimeout(400);
 const a = await at(); await p.keyboard.down('w'); await p.waitForTimeout(900); await p.keyboard.up('w'); const c = await at(); ok(c.z < a.z - 1, 'W walks forward');
 await p.mouse.move(600, 400); await p.mouse.down(); await p.waitForTimeout(300);

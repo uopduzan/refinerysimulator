@@ -8,6 +8,8 @@ better graphics than Satisfactory. Anyone should be able to start; experts shoul
 
 - [PROTOTYPE.md](PROTOTYPE.md): what is built, how it plays, how it was tested, and what to try next
 - [UNREAL-TEST.md](UNREAL-TEST.md): the engine test, and which computer does what
+- [MODELS.md](MODELS.md): how the detailed 3D units are made
+- [ASSEMBLY.md](ASSEMBLY.md): how those units become a walkable refinery
 - [DOMAIN.md](DOMAIN.md): the refining facts and numbers behind the game
 
 ## 1. The game in one paragraph
@@ -91,7 +93,7 @@ There is one simulation. Both views draw it, so a change in either appears in th
 
 **One recipe per unit.** Each unit has one parts list. The blueprint draws it simply, and the site
 draws the same parts at full size with ladders, platforms, handrails, burners, and nozzles.
-One blueprint tile is 6 meters.
+One blueprint tile is 8 meters.
 
 **Pipes become racks.** East-west lines run 5.4 m up and north-south lines 7.4 m up, so they can cross.
 Each end drops to a nozzle with a block valve.
@@ -211,7 +213,7 @@ src/ui/       control panels
 prototypes/   the first blueprint model, frozen for reference and reuse
 tests/        simulation tests, a campaign playthrough, a browser playthrough
 desktop/      Electron and Steam (not started)
-assets/       Blender scripts and exported models (not started)
+assets/       Blender scripts and exported models, see MODELS.md
 ```
 
 The simulation runs at a fixed step with a seeded random generator, so the same inputs always
