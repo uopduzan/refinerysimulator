@@ -81,5 +81,6 @@ function loop(now: number) {
 }
 addEventListener('pagehide', () => { if (!viewing && world.machines.length) store.set(world.save()); });
 /** Used by the browser tests. */
+document.getElementById('loading')?.remove();
 (window as any).game = { get world() { return world; }, scene, start, ui, run: (days: number) => { for (let i = 0; i < days * TICKS_PER_DAY; i++) world.step(); }, select };
 ui.menu(); requestAnimationFrame(loop);

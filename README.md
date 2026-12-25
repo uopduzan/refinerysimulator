@@ -45,7 +45,7 @@ npm run build && npm run test:browser
 
 The browser test needs Playwright with Chromium, which is not in `package.json`.
 
-## Look at a detailed unit
+## Look at the detailed units
 
 ```bash
 npm run viewer

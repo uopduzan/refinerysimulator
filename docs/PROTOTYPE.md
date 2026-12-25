@@ -59,7 +59,7 @@ Not tested: frame rate on a real graphics card, Firefox and Safari, touch screen
 - Hydrogen is bought from a hydrogen plant at a flat price
 - Building is instant
 - Units do not wear out, except the reformer's catalyst
-- Only the crude unit has a detailed Blender model. The other 13 are simple shapes built in code
+- All 14 units have detailed Blender models. Pipes are still simple shapes built in code
 - No sound
 
 ## Questions for a playtest
