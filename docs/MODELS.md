@@ -54,6 +54,8 @@ Close is used when one tile covers more than 62 pixels, medium from 30 to 62, an
 
 ## Equipment between the units
 
+![All 31 pieces](images/equipment.jpg)
+
 A real refinery has far more on the ground than its named units. `assets/blender/scenery_kit/process.py` holds 31 extra pieces:
 desalter, separators, treaters, strippers, a coker, compressors, pump rows, boilers, power, air, nitrogen, and water. The player
 does not operate them. `src/field/equipment.ts` says what each one does, how much ground it needs, which units it belongs beside,
