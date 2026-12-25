@@ -52,6 +52,19 @@ Close is used when one tile covers more than 62 pixels, medium from 30 to 62, an
 | Cat cracker | 167,084 | 70,831 | 31,788 |
 | Alkylation unit | 127,498 | 53,220 | 20,365 |
 
+## Equipment between the units
+
+A real refinery has far more on the ground than its named units. `assets/blender/scenery_kit/process.py` holds 31 extra pieces:
+desalter, separators, treaters, strippers, a coker, compressors, pump rows, boilers, power, air, nitrogen, and water. The player
+does not operate them. `src/field/equipment.ts` says what each one does, how much ground it needs, which units it belongs beside,
+how many look right in one plant, and which matter most, so the site planner can place them.
+
+- Build: `python assets/blender/scenery.py <names>`, then `npm run scenery -- <names>`.
+- Ground is a multiple of 8 m and the front faces south.
+- Lines that leave a piece go underground through a concrete sleeve, so it looks complete wherever it stands.
+- They use the same parts as the units (`column`, `vessel`, `pumpset`, and others in `units/gasplant.py`), so a fix there reaches both.
+- They have 2,300 to 59,000 triangles close up and 570 to 10,500 far away.
+
 ## Adding a unit
 
 - Write `units/<type>.py` with a `build(lod)` function, using the same type name as `src/sim/units.ts`.

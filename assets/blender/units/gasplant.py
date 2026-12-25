@@ -47,7 +47,7 @@ def ring(k, c, r0, r1, a0, a1, gate=None):
     if gate != a1: p = p + [c + polar(r0 + .12, a1)]
     k.rail(p)
 
-def column(k, x, y, secs, decks, skirt=3.2, color='alu', cls=CLAD, hot='#ff6a2b', cool='#5fb7d6', wide=1.25, band=None, valves=(150, 190), bridle=-128):
+def column(k, x, y, secs, decks, skirt=3.2, color='alu', cls=CLAD, hot='#ff6a2b', cool='#5fb7d6', wide=1.8, band=None, valves=(150, 190), bridle=-128):
     """Tower with staggered platforms. Every ladder stands on one platform and lands beside the open end of the next, so none runs through a deck."""
     r0, rt = secs[0][0], secs[-1][0]; k.skirt(x, y, r0 * .99, skirt); z0 = .75 + skirt; k.shell(x, y, z0, secs, color, cls); H = sum(h for _, h in secs) + sum(abs(a[0] - b[0]) * 1.6 for a, b in zip(secs, secs[1:])); zt = z0 + H + rt * .5; ends = []; q = z0
     for i, (r, h) in enumerate(secs): q += (abs(secs[i - 1][0] - r) * 1.6 if i else 0) + h; ends.append((q, r))
@@ -58,8 +58,8 @@ def column(k, x, y, secs, decks, skirt=3.2, color='alu', cls=CLAD, hot='#ff6a2b'
         R = max(rad(lo + .5), rad(z)); s = math.degrees(math.asin(.47 / (R + .75))); last = i == len(zs) - 1; a0, a1 = (-118, 22) if i % 2 else (-202, -62); t = a0 - s if i % 2 else a1 + s
         if last: ring(k, (x, y, z), rt * .88, rt + wide + .1, t + s, t + 360 - s, gate=t + 360 - s if i % 2 == 0 else t + s)
         else:
-            ring(k, (x, y, z), rad(z) + .05, rad(z) + wide, a0, a1, gate=a0 if i % 2 else a1); k.manway(wall(z + 1.05, -90), polar(1, -90), min(.44, rad(z) * .36))
-            for a, h in ((-152, 1.6), (-168, .7)) if i % 2 == 0 else ((-20, 1.6), (0, .8)): k.nozzle(wall(z + h, a), polar(1, a), .08, .35, color='steel')
+            ring(k, (x, y, z), rad(z) + .05, rad(z) + wide, a0, a1, gate=a0 if i % 2 else a1); m = -18 if i % 2 else -164; k.manway(wall(z + 1.05, m), polar(1, m), min(.4, rad(z) * .33), color)  # past the next ladder, out of the way
+            for a, h in ((-184, 1.6), (-196, .7)) if i % 2 == 0 else ((4, 1.6), (16, .8)): k.nozzle(wall(z + h, a), polar(1, a), .08, .35, color='steel')
         k.ladder(V(x, y, lo) + polar(R + .66, t), z - lo, polar(1, t)); lo = z
         if i % 2 == 0: k.lamps.append(V(x, y, z + 2.2) + polar(rad(z) + wide, -90))
     k.cyl((x, y, zt - .15), (x, y, zt + .5), min(.62, rt * .45), color, cls, caps=False); reliefs(k, x, y, zt - rt * .1, rt * .66, valves); d = V(x, y, zt - rt * .2) + polar(rt + .55, 250); k.tube([d, d + V(0, 0, 3), d + V(0, 0, 3) + polar(1.5, 215)], .08, 'rail', seg=8); k.cyl(d + V(0, 0, 2.35) + polar(1.45, 215), d + V(0, 0, 3) + polar(1.45, 215), .025, 'dark', seg=4)
@@ -97,7 +97,7 @@ def finfans(k, x0, w, y, l, z, groups, fans=1, rin=.3, rout=.2, ladder=1):
 
 def vessel(k, x, y, z, l, r, color='white', yaw=0., hot='#6fb7ff', cool='#ffffff', nozzles=(-.25, .02), boot=True, relief=.24, r_n=.16):
     """Lying drum on saddles with manway, relief valve, level glass, and water boot."""
-    d = polar(1, yaw); s = V(d[1], -d[0], 0); c = V(x, y, z); k.drum(c, l, r, color, KIND.get(color, PAINT), yaw=yaw); k.manway(c - d * (l / 2 - .05), -d, min(.42, r * .5)); reliefs(k, *(c + d * l * relief)[:2], z + r, .01, (yaw + 90,)); [k.nozzle(c + d * q * l + V(0, 0, r * .95), (0, 0, 1), r_n, .35, blind=True) for q in nozzles]
+    d = polar(1, yaw); s = V(d[1], -d[0], 0); c = V(x, y, z); k.drum(c, l, r, color, KIND.get(color, PAINT), yaw=yaw); k.manway(c - d * (l / 2 - .05), -d, min(.42, r * .5), color); reliefs(k, *(c + d * l * relief)[:2], z + r, .01, (yaw + 90,)); [k.nozzle(c + d * q * l + V(0, 0, r * .95), (0, 0, 1), r_n, .35, blind=True) for q in nozzles]
     g = c + d * l * .12 + s * (r + .22); k.cyl(g - V(0, 0, r * .75), g + V(0, 0, r * .75), .07, 'steel', GALV); k.box(g + s * .1, (.1, .1, r), 'dark'); [k.tube([g + V(0, 0, h * r), g + V(0, 0, h * r) - s * (r * .55 + .22)], .04, 'steel', GALV, seg=6) for h in (-.65, .65)]
     if boot and z - r > .9: q = c + d * l * .34 - V(0, 0, r * .8); k.cyl(q, q - V(0, 0, min(.9, z - r - .25) + r * .2), r * .32, color, KIND.get(color, PAINT))
     core(k, r * .86, l * .9, (x, y, z), hot, cool, True)
@@ -106,7 +106,7 @@ def standing(k, x, y, r, h, color='white', legs=1.1, hot='#6fb7ff', cool='#fffff
     """Small upright drum on legs with a level glass. Returns the height of its top."""
     z0 = .15 + legs; k.lathe([(a, -b) for a, b in k.head(r)[::-1]] + [(r, h * i / 3) for i in range(1, 4)] + [(a, h + b) for a, b in k.head(r)[1:]], (x, y, z0), (0, 0, 1), color, KIND.get(color, PAINT))
     for a in (45, 135, 225, 315): p = V(x, y, 0) + polar(r * .96, a); k.beam(p + V(0, 0, .15), p + V(0, 0, z0 + .5), .16, 'dark', 'L')
-    k.box((x, y, .2), (r * 2.4, r * 2.4, .14), 'concrete', CONCRETE); [k.lathe([(r, -.05), (r + .04, -.05), (r + .04, .05), (r, .05)], (x, y, z0 + q * h), (0, 0, 1), 'dark') for q in (.06, .94)]; b = V(x, y, z0 + .3) + polar(r + .25, -60); k.cyl(b, b + V(0, 0, h - .6), .06, 'steel', GALV); [k.tube([b + V(0, 0, q), b + V(0, 0, q) - polar(.3, -60)], .04, 'steel', GALV, seg=6) for q in (.15, h - .75)]; k.manway(V(x, y, z0 + h * .5) + polar(r, -115), polar(1, -115), min(.34, r * .42)); core(k, r * .84, h, (x, y, z0 + h / 2), hot, cool); return z0 + h + r * .5
+    k.box((x, y, .2), (r * 2.4, r * 2.4, .14), 'concrete', CONCRETE); [k.lathe([(r, -.05), (r + .04, -.05), (r + .04, .05), (r, .05)], (x, y, z0 + q * h), (0, 0, 1), 'dark') for q in (.06, .94)]; b = V(x, y, z0 + .3) + polar(r + .25, -60); k.cyl(b, b + V(0, 0, h - .6), .06, 'steel', GALV); [k.tube([b + V(0, 0, q), b + V(0, 0, q) - polar(.3, -60)], .04, 'steel', GALV, seg=6) for q in (.15, h - .75)]; k.manway(V(x, y, z0 + h * .5) + polar(r, -115), polar(1, -115), min(.34, r * .42), color); core(k, r * .84, h, (x, y, z0 + h / 2), hot, cool); return z0 + h + r * .5
 
 def reboiler(k, T, x, y, l, steam=None, r=.7):
     """Kettle reboiler in front of its tower: liquid in from the skirt, vapour back up, and steam from the rack line at (y, z)."""
@@ -142,7 +142,7 @@ def tray(k, x0, x1, y, z):
 def condenser(k, x, y, l, r, re=.5, yaw=0., color='white', hot='#6fb7ff', cool='#ffffff'):
     """Reflux drum with a water-cooled condenser on a frame above it. Water lines go underground. Returns vapour inlet, drum vapour and drum liquid points."""
     d = polar(1, yaw); s = V(-d[1], d[0], 0); z = r + 1.15; ze = z + r + 1.1 + 1.4 * re; at = lambda q, h, b=0.: V(x, y, h) + d * q * l + s * b
-    k.drum((x, y, z), l, r, color, KIND.get(color, PAINT), yaw=yaw); k.manway(at(-.5, z) + d * .05, -d, min(.36, r * .5)); g = at(.05, z, -r - .2); k.cyl(g - V(0, 0, r * .7), g + V(0, 0, r * .7), .06, 'steel', GALV); k.exchanger((x, y, ze), l, re, yaw, 'green', stack=True); b = r + .32; zf = ze - 1.4 * re
+    k.drum((x, y, z), l, r, color, KIND.get(color, PAINT), yaw=yaw); k.manway(at(-.5, z) + d * .05, -d, min(.36, r * .5), color); g = at(.05, z, -r - .2); k.cyl(g - V(0, 0, r * .7), g + V(0, 0, r * .7), .06, 'steel', GALV); k.exchanger((x, y, ze), l, re, yaw, 'green', stack=True); b = r + .32; zf = ze - 1.4 * re
     for q in (-.32, .12):
         for t in (-b, b): k.beam(at(q, .15, t), at(q, zf - .1, t), .2, 'frame'); k.box(at(q, .28, t), (.45, .45, .28), 'concrete', CONCRETE, yaw=yaw)
         k.beam(at(q, zf - .1, -b), at(q, zf - .1, b), .2, 'frame')

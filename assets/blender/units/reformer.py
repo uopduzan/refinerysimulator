@@ -100,7 +100,7 @@ def chimney(k, x, y, z0, z1, r, deck):
     climb(k, x, y, [(deck, r + .03, r + 1.15, True)], lambda z: r, foot=z0, manways=False); k.stacks.append(V(x, y, z1 + .2)); k.lamps.append(V(x, y - r - .8, deck + 2))
     if not k.lod: [k.nozzle(V(x, y, deck + 1.2) + polar(r * .95, a), polar(1, a), .1, .35, blind=True, color='steel') for a in (-150, 0)]
 
-def furnace(k, x, y, w, d, h, zs, conv=2.6, legs=2.4, doors=(.22, .62)):
+def furnace(k, x, y, w, d, h, zs, conv=2.6, legs=2.4, doors=(.22, .62), foot=.15):
     """Cabin furnace on legs: ribbed casing, sloped arch, convection bank with its return bends, burners, stack to height zs."""
     z0, z1 = legs, legs + h; cw = w * .42; cz = z1 + (w - cw) * .32; ct = cz + conv; ny = max(3, round(d / 1.5)); nx = max(3, round(w / 1.6)); nl = max(2, round(d / 3.2)); rib = 'H' if k.lod == 0 else 'L'
     for s in (-1, 1): [k.box((x + s * (w / 2 - .3), y - d / 2 + .35 + i * (d - .7) / nl, legs / 2 + .1), (.5, .5, legs), 'concrete', CONCRETE) for i in range(nl + 1)]
@@ -120,6 +120,8 @@ def furnace(k, x, y, w, d, h, zs, conv=2.6, legs=2.4, doors=(.22, .62)):
         for rr in range(max(2, int(conv / .72))): [k.torus((x + (c - (cn - 1) / 2) * .66, y + s * (d / 2 - .4), cz + .55 + rr * .68), (0, 1, 0), .23, .09, 'rust', HOT, seg=8, side=4) for cn in (max(2, int(cw / .68)),) for c in range(cn)]
     k.box((x, y, (cz + ct) / 2), (cw, d - 1, conv), 'casing', CASING, grid=.9); k.box((x, y, ct + .08), (cw + .3, d - .8, .18), 'frame')
     R = min(cw * .36, 1.1); k.lathe([(R * 1.7, 0), (R * 1.7, .2), (R, 1.5), (R, 1.8)], (x, y, ct + .15), (0, 0, 1), 'casing', CASING, seg=[36, 18, 11][k.lod]); chimney(k, x, y, ct + 1.9, zs, R, ct + 1.9 + (zs - ct - 1.9) * .46)
+    za, ys = ct + 1.9, y - d / 2 - .55; k.deck(x - 1.9, ys, x + 1.9, y - R - .12, za, rails='swe'); k.ladder((x - 1.2, ys - .16, foot), za - foot, (0, -1, 0))  # the way up to the stack ladder, from the ground or from a deck at height foot
+    for sx in (-1, 1): k.beam((x + sx * cw * .46, y - d / 2 + .75, ct + .1), (x + sx * cw * .46, y - d / 2 + .75, za - .1), .16, 'frame'); k.beam((x + sx * cw * .46, y - d / 2 + .75, ct + .5), (x + sx * cw * .46, ys + .1, za - .15), .12, 'frame', 'L')
     def door(p, n): n = V(*n); q = V(abs(n[1]), abs(n[0]), 0); k.box(p, np.abs(n) * .1 + q * .46 + V(0, 0, .58), 'dark', bevel=0); k.box(np.asarray(p) + n * .055, np.abs(n) * .02 + q * .22 + V(0, 0, .28), 'fire', FIRE, bevel=0)
     nb = max(2, round(d / 2.2))
     for s in (-1, 1):
@@ -155,7 +157,7 @@ def reactors(k):
     for i, x in enumerate(RX):
         n = len(k.UV); k.skirt(x, RY, r * .99, z0 - .75); m = len(k.UV); k.shell(x, RY, z0, [(r, h)]); sheets(k, m, .4, .7)
         if k.lod < 2: k.lathe([(a, -b) for a, b in k.head(r * .97)[::-1]], (x, RY, z0 + .02), (0, 0, 1), 'alu', CLAD)
-        climb(k, x, RY, [(9.6, r + .05, r + 1.3, False), (top, r + .05, r + 1.3, True)], lambda z: r, gaps=((-14, 14),) * (i < 2) + ((166, 194),) * (i > 0))
+        climb(k, x, RY, [(9.6, r + .05, r + 1.75, False), (top, r + .05, r + 1.75, True)], lambda z: r, gaps=((-14, 14),) * (i < 2) + ((166, 194),) * (i > 0))
         # heater outlet to the reactor's top, then reactor's bottom to the next heater
         hx = HX[i] + 2.9; outlet(k, (hx + .1, 4.6, 8.6), (1, 0, 0), .5, .35); k.pipe([(hx + .4, 4.6, 8.6), (x, 4.6, 8.6), (x, .95, 8.6), (x, .95, zt + 1.5), (x, RY, zt + 1.5), (x, RY, zt - .2)], .5, bend=1., flanges=(.98,)); [k.beam((x, .4, q), (x, RY + r, q), .16, 'dark') for q in (7.4, 13.4)]
         if i < 2: k.pipe([(x, RY + 1., 1.7), (x, 6.6, 1.7), (x, 6.6, 6.6), (x + 1.4, 6.6, 6.6)], .42, bend=.8, flanges=(.93,)); sleeve(k, (x, RY + r * 1.02, 1.7), (0, 1, 0), .42); [k.box((x, q, .7), (.7, .35, 1.1), 'concrete', CONCRETE) for q in (.2, 4.4)]
@@ -176,7 +178,7 @@ def feed_exchanger(k):
     """Tall, slim, upright: hot effluent down, cold feed up."""
     k.tag = 'feed exchanger'; x, y, r, z0, h = -16.8, -2.8, 1.1, 4., 16.6; k.skirt(x, y, r * .99, z0 - .75); m = len(k.UV); k.shell(x, y, z0, [(r, h)], 'green', PAINT); sheets(k, m); zt = z0 + h + r * .5
     for z in (z0 + .5, z0 + h - .5): k.flange((x, y, z), (0, 0, 1), r * .74, 'green', PAINT); k.lathe([(r, -.14), (r + .24, -.14), (r + .24, .14), (r, .14)], (x, y, z), (0, 0, 1), 'steel', GALV); k.bolts((x, y, z + .14), (0, 0, 1), r + .13, 22, .045, .1)
-    climb(k, x, y, [(9.2, r + .05, r + 1.25, False), (15., r + .05, r + 1.25, False), (zt - .35, r + .05, r + 1.25, True)], lambda z: r, manways=False); reliefs(k, x, y, zt - .4, .75, (100, 200))
+    climb(k, x, y, [(9.2, r + .05, r + 1.75, False), (15., r + .05, r + 1.75, False), (zt - .35, r + .05, r + 1.75, True)], lambda z: r, manways=False); reliefs(k, x, y, zt - .4, .75, (100, 200))
     k.pipe([(x, y + r - .1, 18.6), (x, .7, 18.6), (x, .7, 6.6), (x, 6.6, 6.6), (-15.8, 6.6, 6.6)], .42, bend=.9, flanges=(.02, .98)); [k.beam((x, y + r - .05, q), (x, .3, q), .14, 'dark') for q in (8., 13.)]
     k.pipe([(x, y - .9, 1.7), (x, -5.7, 1.7), (x, -5.7, 7.35), (x, -8.75, 7.35)], .4, bend=.8, flanges=(.12,)); sleeve(k, (x, y - r * 1.04, 1.7), (0, -1, 0), .4); sleeve(k, (x, y + r * 1.04, PORT_Z), (0, 1, 0), .32); bridle(k, x, y, 5.2, r, -150)
     port(k, -1, 1, [(x, 4, PORT_Z), (x, y + .9, PORT_Z)], .32); k.box((x, 1.6, 1.2), (.5, .3, 2.), 'concrete', CONCRETE); k.lamps.append(V(x, y - 2.5, 17.2)); core(k, .92, h * .94, (x, y, z0 + h / 2), '#ff8a3a', '#7fc8a0')
@@ -211,7 +213,7 @@ def regenerator(k):
 
 def stabiliser(k):
     k.tag = 'stabiliser'; x, y, r, z0, h = 17., -2.2, 1.1, 3.9, 21.; k.skirt(x, y, r * .99, z0 - .75); m = len(k.UV); k.shell(x, y, z0, [(r, h)]); sheets(k, m, .5, .8); zt = z0 + h + r * .5
-    climb(k, x, y, [(9., r + .05, r + 1.2, False), (15., r + .05, r + 1.2, False), (20.6, r + .05, r + 1.2, False), (zt - .3, r + .05, r + 1.2, True)], lambda z: r); reliefs(k, x, y, zt - .35, .7, (0, 190)); bridle(k, x, y, 5., r, -110); k.lamps.append(V(x, y - 2.4, 17.2)); core(k, .92, h * .94, (x, y, z0 + h / 2), '#ff8a3a', '#e8f6ff')
+    climb(k, x, y, [(9., r + .05, r + 1.8, False), (15., r + .05, r + 1.8, False), (20.6, r + .05, r + 1.8, False), (zt - .3, r + .05, r + 1.8, True)], lambda z: r); reliefs(k, x, y, zt - .35, .7, (0, 190)); bridle(k, x, y, 5., r, -110); k.lamps.append(V(x, y - 2.4, 17.2)); core(k, .92, h * .94, (x, y, z0 + h / 2), '#ff8a3a', '#e8f6ff')
     port(k, 1, 1, [(x, 4, PORT_Z), (x, .75, PORT_Z), (x, .75, zt + 1.5), (x, y, zt + 1.5), (x, y, zt - .2)], .24, **ORANGE); [k.box((x, .3, q), (.5, .7, .12), 'dark', bevel=0) for q in (7, 13, 18.5, 23.5)]
     # reboiler beside the base
     k.tag = 'reboiler'; kettle(k, 14.4, -.7, 4.4, .72, 90); k.pipe([(14.4, -1.4, 2.6), (14.4, -1.4, 5.2), (x - 1., -1.9, 5.2)], .26, bend=.5, flanges=(.05, .9)); k.pipe([(x - .9, -2.9, 1.1), (14.4, -2.9, 1.1), (14.4, -2.9, 1.9), (14.4, -2.6, 1.9)], .18, 'steel', GALV, bend=.25); sleeve(k, (x - 1.12, -2.9, 1.1), (-1, 0, 0), .18); k.pipe([(14.4, .95, 2.45), (14.4, .95, 3.4), (13.5, .95, 3.4), (13.5, -4.6, 3.4), (13.5, -4.6, 5.3)], .12, bend=.3, **ORANGE)

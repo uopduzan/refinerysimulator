@@ -67,7 +67,7 @@ def refrigeration(k):
 
 
 def towers(k, B):
-    k.tag = 'towers'; T = column(k, 8.2, 9.2, [(1.75, 31)], (9.6, 17.4, 25.2, 32.4), 3.6, hot=HOT_, cool=COOL_, wide=1.3, band=(29.,)); overhead(k, T, (4.75, 10.4), .42, [(4.75, 10.4, 9.6), (4.75, 8.8, 9.6), (B[0][0], 8.8, 9.6)])
+    k.tag = 'towers'; T = column(k, 8.2, 9.2, [(1.75, 31)], (9.6, 17.4, 25.2, 32.4), 3.6, hot=HOT_, cool=COOL_, wide=1.48, band=(29.,)); overhead(k, T, (4.75, 10.4), .42, [(4.75, 10.4, 9.6), (4.75, 8.8, 9.6), (B[0][0], 8.8, 9.6)])
     drop(k, T, 60, 26., 6.2, .18); drop(k, T, 100, 20., 6., .2); line(k, [(5.35, -1.6, 6.95), (5.35, 5.6, 6.95), (5.35, 5.6, 14.6), (6.9, 5.6, 14.6), (7.4, 7.65, 14.6)], .2, 'white', 'b'); guides(k, T, (5.35, 5.6, 0), (10.6,), .2)
     S = column(k, 12.4, 3., [(1.2, 19)], (9., 16.6), 3., 'white', PAINT, HOT_, COOL_, band=(21.,)); k.tag = 'reboilers'; steam = (-2.05, 5.41); reboiler(k, T, 7.6, 6.2, 4.4, steam); reboiler(k, S, 11.9, .3, 3.7, steam, .55)
     k.tag = 'products'; ci, cv, cl = condenser(k, 13., 7.8, 4.2, .75, .48, 90, hot=HOT_, cool=COOL_); overhead(k, S, ci, .24, [tuple(ci)]); line(k, [tuple(cv), (cv[0], cv[1], 3.35), (14.7, cv[1], 3.35), (14.7, cv[1], .15)], .08, 'steel')

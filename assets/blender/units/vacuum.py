@@ -85,7 +85,7 @@ def ejectors(k):
 
 
 def heater(k):
-    k.tag = 'heater'; x, y, w, d = -8.6, -6., 6.8, 9.; z1, cz, ct = furnace(k, x, y, w, d, 8., 30., conv=3.2); S = y - d / 2; z = 6.2; a, b = x - w / 2 - .1, x + w / 2 + .1
+    k.tag = 'heater'; x, y, w, d = -8.6, -6., 6.8, 9.; z1, cz, ct = furnace(k, x, y, w, d, 8., 30., conv=3.2, foot=10.4); S = y - d / 2; z = 6.2; a, b = x - w / 2 - .1, x + w / 2 + .1
     # front platforms, with stairs to the lower one
     k.deck(a, S - 1.45, b, S - .24, z, rails=''); k.rail([V(a, S - .24, z), V(a, S - 1.45, z), V(a + .5, S - 1.45, z)]); k.rail([V(a + 1.6, S - 1.45, z), V(b, S - 1.45, z), V(b, S - .24, z)]); k.deck(a + .45, S - 2.5, a + 1.55, S - 1.45, z, rails='sw', beams=False); k.stairs((b + .2, S - 2., .15), (a + 1.5, S - 2., z))
     k.deck(a, S - 1.45, b, S - .24, z1, rails='w'); k.rail([V(a, S - 1.45, z1), V(b, S - 1.45, z1)]); k.ladder((b + .28, S - .85, z), z1 - z, (1, 0, 0)); k.deck(b, S - 1.45, b + 1., S - .24, z, rails='nse', beams=False)
