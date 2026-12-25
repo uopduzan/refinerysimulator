@@ -22,7 +22,7 @@ def tall_stack(k, x, y, z0, z1, r, deck):
     for z in np.arange(z0 + 4, top - 1, 4.2): k.lathe([(at(z), -.1), (at(z) + .12, -.1), (at(z) + .12, .1), (at(z), .1)], (x, y, z), (0, 0, 1), 'dark', HOT, seg=n); k.bolts((x, y, z + .1), (0, 0, 1), at(z) + .07, 20, .03, .05)
     k.lathe([(r + .45, 0), (r + .45, .1), (r + .02, .1)], (x, y, z0), (0, 0, 1), 'steel', seg=n); k.bolts((x, y, z0 + .1), (0, 0, 1), r + .28, 16, .06, .18)
     for i in range(8 if k.lod < 2 else 0): a = 45 * i + 22; k.box(V(x, y, z0 + .4) + polar(r + .2, a), (.4, .05, .7), 'steel', bevel=0, yaw=a)
-    k.ring_deck((x, y, deck), r + .03, r + 1.15, 0, 360, gaps=((-105, -75),)); k.ladder((x, y - r - 1.2, z0), deck - z0, (0, -1, 0)); [k.beam((x + s * .27, y - r - 1.18, z), (x + s * .27, y - r + .1, z), .08, 'dark', 'L') for z in np.arange(z0 + 2.6, deck - 1, 3.) for s in (-1, 1)] if k.lod < 2 else None
+    k.ring_deck((x, y, deck), r + .03, r + 1.15, 0, 360, gaps=((-105, -75),)); f = .15 if z0 < 1 else z0; k.ladder((x, y - r - 1.2, f), deck - f, (0, -1, 0)); [k.beam((x + s * .27, y - r - 1.18, z), (x + s * .27, y - r + .1, z), .08, 'dark', 'L') for z in np.arange(z0 + 2.6, deck - 1, 3.) for s in (-1, 1)] if k.lod < 2 else None
     for a in (30, 150): p = V(x, y, deck + 1.2) + polar(at(deck), a); k.nozzle(p, polar(1, a), .09, .35, blind=True, color='steel')
     k.lamps.append(V(x, y - r - .9, deck + 2.2)); k.stacks.append(V(x, y, z1 + .2))
 
@@ -63,7 +63,8 @@ def furnace(k):
     for z in (5.7, 8.9): k.beam((x1 + .2, y0 + .2, z), (-.0, .2, z), .14, 'dark', 'L'); k.beam((x1 + .2, y0 + .9, z), (-.0, .25, z), .12, 'dark', 'L')
     # platforms, stairs, peep doors on the south face
     k.tag = 'furnace access'; za, zb = 6.5, ZT; yd = y0 - 1.4
-    for z in (za, zb): k.deck(x0 - .1, yd, x1 + .1, y0 - .24, z, rails='swe')
+    for z in (za, zb): k.deck(x0 - .1, yd, x1 + .1, y0 - .24, z, rails='swe' if z == zb else 'we')
+    k.rail([V(x0 + 1., yd, za), V(x1 + .1, yd, za)])  # open at the head of the stairs
     for q in (x0, x, x1): k.beam((q, yd + .1, .15), (q, yd + .1, ZT - .3), .22, 'frame'); k.box((q, yd + .1, .3), (.6, .6, .3), 'concrete', CONCRETE); [k.beam((q, yd + .1, z - .35), (q, y0 - .1, z - .35), .16, 'frame') for z in (za, zb)]
     k.stairs((x1 - .4, yd - .5, .15), (x0 + 1., yd - .5, za)); k.box((x0 + .5, yd - .5, za - .04), (1.1, .95, .08), 'galv', DECK, bevel=0); k.rail([V(x0, yd - .02, za), V(x0, yd - .95, za), V(x0 + 1., yd - .95, za)]); k.beam((x0 + .1, yd - .9, .15), (x0 + .1, yd - .9, za - .1), .18, 'frame')
     k.ladder((x1 - .7, y0 - .75, za), ZT - za, (-1, 0, 0))

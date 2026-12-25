@@ -49,7 +49,7 @@ def heater(k):
     k.cyl((x, y, 19), (x, y, 38), 1.15, 'steel', HOT, r2=1.0, step=1.2, seg=[48, 22, 12][k.lod], caps=False); k.lathe([(1.0, 0), (1.12, 0), (1.12, .5), (.9, .5), (.9, -2.5)], (x, y, 37.7), (0, 0, 1), 'dark', HOT, seg=[48, 22, 12][k.lod]); k.disc((x, y, 36), (0, 0, 1), .92, 'black')
     for z in (22, 26, 30, 34): k.lathe([(1.0, -.12), (1.24, -.12), (1.24, .12), (1.0, .12)], (x, y, z), (0, 0, 1), 'dark', HOT)
     for z, c in ((36.9, 'red'), (35.7, 'white'), (34.5, 'red')): k.lathe([(1.045, -.55), (1.05, -.55), (1.05, .55), (1.0, .55)], (x, y, z), (0, 0, 1), c)
-    k.ring_deck((x, y, 28), 1.1, 2.2, 0, 360, gaps=((-105, -75),)); k.ladder((x, y - 1.75, 17.2), 10.8, (0, -1, 0)); k.stacks.append(V(x, y, 38.3))
+    k.ring_deck((x, y, 28), 1.1, 2.2, 0, 360, gaps=((-105, -75),)); k.ladder((x, y - 1.75, 17.2), 10.8, (0, -1, 0)); k.deck(x - 1.3, y - d / 2 - .3, x + 1.3, y - d / 2 + .75, 17.2, rails='swe'); k.ladder((x + .6, y - d / 2 - .46, z1), 17.2 - z1, (0, -1, 0)); k.stacks.append(V(x, y, 38.3))
     # burners below the floor, gas manifold, and glowing peep doors
     for i in range(5):
         for s in (-1, 1): q = V(x + s * 1.9, y - 4.2 + i * 2.1, z0); k.lathe([(.55, 0), (.55, -.7), (.4, -.85), (.4, -1.15), (0, -1.15)], q, (0, 0, 1), 'dark'); k.disc(q - V(0, 0, 1.16), (0, 0, -1), .3, 'fire', FIRE); k.tube([q - V(0, 0, .95), q + V(s * 1.6, 0, -.95), q + V(s * 1.6, 0, -1.3)], .06, 'orange', seg=7)
