@@ -24,7 +24,7 @@ export function groundMaterial() {
         float scrub=smoothstep(.55,.72,fbm(vG*.16+40.))*smoothstep(.35,.7,noise(vG*3.1));
         earth=mix(earth,vec3(.20,.23,.10)*(.7+.6*grit),scrub*.75);
         float stain=smoothstep(.66,.8,fbm(vG*.33+90.)); earth*=1.-.35*stain;
-        vec2 e=min(vG,vec2(96.,60.)-vG); float inside=smoothstep(-.05,.05,min(e.x,e.y)); earth*=mix(.55,1.,inside);
+        vec2 e=min(vG,vec2(96.,60.)-vG); float inside=smoothstep(-.05,.05,min(e.x,e.y)); earth*=mix(.5,.86,inside);
         vec2 g=abs(fract(vG)-.5); float line=smoothstep(.47,.495,max(g.x,g.y));
         earth=mix(earth,vec3(.95,.86,.6),line*uGrid*.22*inside);
         diffuseColor.rgb=earth;`);
@@ -44,7 +44,7 @@ export function pipeMaterial() {
         float spec=pow(max(0.,dot(normalize(vN),normalize(vec3(-.25,.92,.55)))),26.);
         float x=fract(vD*.55-uPhase); float band=smoothstep(.0,.1,x)*smoothstep(.55,.32,x);
         vec3 steel=mix(vec3(.42,.41,.39),uColor,.42);
-        vec3 c=mix(steel,uColor*1.25,band*step(.001,uFlow));
+        vec3 c=mix(steel,uColor*1.08,band*step(.001,uFlow));
         c*=l*mix(.42,1.,uDay); c+=spec*.28*mix(.4,1.,uDay); c+=uColor*band*step(.001,uFlow)*(1.-uDay)*.35; c+=uLit*vec3(.5,.42,.18);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>

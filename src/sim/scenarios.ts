@@ -2,9 +2,8 @@ import { Machine, World } from './world';
 
 type At = [string, number, number, Record<string, number | string | boolean>?];
 /** Builds a whole plant from a list. Used by the tests and by the "example refinery" menu. */
-export function assemble(w: World, units: Record<string, At>, pipes: [string, number, string, number][]) {
-  const m: Record<string, Machine> = {};
-  for (const [k, [type, x, y, set]] of Object.entries(units)) { const r = w.build(type, x, y); if (typeof r === 'string') throw new Error(`${k}: ${r}`); Object.assign(r.set, set); m[k] = r; }
+export function assemble(w: World, units: Record<string, At>, pipes: [string, number, string, number][], m: Record<string, Machine> = {}) {
+  for (const [k, [type, x, y, set]] of Object.entries(units)) { const r = w.build(type, x, y); if (typeof r === 'string') throw new Error(`${k}: ${r}`); Object.assign(r.set, set); if (set?.product) r.set.auto = false; m[k] = r; }
   for (const [a, ap, b, bp] of pipes) {
     const pa = w.portsAt(m[a]).find(p => p.out && p.index === ap)!, pb = w.portsAt(m[b]).find(p => !p.out && p.index === bp)!, r = w.connect(pa, pb);
     if (typeof r === 'string') throw new Error(`${a}.${ap} to ${b}.${bp}: ${r}`);

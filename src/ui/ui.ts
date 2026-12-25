@@ -19,7 +19,7 @@ export function gist(m: Material): string {
   const q = p.t90 < 420 ? `octane ${n1(p.octane)}, ` : p.t90 < 760 && p.cetane ? `cetane ${p.cetane.toFixed(0)}, ` : ''; return `${q}sulfur ${ppm(p.sulfurPpm)}`;
 }
 export interface Actions {
-  world: () => World; select: (s: Machine | Link | null) => void; tool: (t: string | null) => void; current: () => string | null; speed: (n?: number) => number; xray: (v?: boolean) => boolean; remove: () => void; selection: () => Machine | Link | null; start: (kind: string) => void; hasSave: () => boolean; refresh: () => void;
+  world: () => World; select: (s: Machine | Link | null) => void; tool: (t: string | null) => void; current: () => string | null; speed: (n?: number) => number; xray: (v?: boolean) => boolean; remove: () => void; selection: () => Machine | Link | null; start: (kind: string) => void; hasSave: () => boolean; refresh: () => void; focus: (m: Machine) => void;
 }
 const SPEEDS = [0, 1, 3, 8];
 
@@ -46,6 +46,7 @@ export class UI {
   // ---- inspector ----
   inspect(sel: Machine | Link | null) { const at = this.side.scrollTop; this.live = []; this.side.hidden = !sel; if (!sel) return; this.side.replaceChildren(h('h2', {}, 'path' in sel ? 'Pipe' : unit(sel.type).name, h('button', { 'aria-label': 'Close', onclick: () => this.a.select(null) }, '×')), h('div', { className: 'body' }, ...('path' in sel ? this.pipe(sel) : this.machine(sel)))); this.live.forEach(f => f()); this.side.scrollTop = at; }
   private text(tag: string, f: () => string, cls?: () => string, attrs = {}) { const e = h(tag, attrs); this.live.push(() => { e.textContent = f(); if (cls) e.className = cls(); }); return e; }
+  private jamLine(m: Machine) { const t = h('p', { className: 'warn' }), b = h('button', { style: 'margin-top:6px', onclick: () => { const j = this.a.world().jam(m); if (j) this.a.focus(j.at); } }, 'Show me'), box = h('div', { style: 'margin-top:6px' }, t, b); this.live.push(() => { const j = m.limit ? this.a.world().jam(m) : null; box.hidden = !j; if (j) { t.textContent = j.text; b.hidden = j.at === m; } }); return box; }
   private meter(f: () => number, cls: () => string = () => '') { const i = h('i'), b = h('div', { className: 'bar' }, i); this.live.push(() => { i.style.width = `${Math.max(0, Math.min(100, f() * 100))}%`; b.className = `bar ${cls()}`; }); return b; }
   private check(label: string, help: string, get: () => boolean, set: (v: boolean) => void) { return h('label', { className: 'row', style: 'justify-content:flex-start;align-items:flex-start;cursor:pointer' }, h('input', { type: 'checkbox', checked: get(), style: 'width:20px;height:20px;accent-color:var(--go);flex:none;margin:0', onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), h('span', {}, label, h('small', { className: 'soft', style: 'display:block;font-size:13px' }, help))); }
   private stream(name: string, flow: () => number, mat: () => Material, linked: () => boolean) { const dot = h('span', { className: 'dot' }); this.live.push(() => { dot.style.background = vol(mat()) > 1e-6 ? describe(mat()).color : '#55524b'; }); return h('div', { className: 'port' }, dot, h('span', {}, name), this.text('b', () => (linked() ? `${n1(flow())} kb/d` : 'Not connected'), () => 'num' + (linked() ? '' : ' warn')), this.text('small', () => { const d = describe(mat()); return d.name === 'Empty' ? 'Empty' : `${d.name}, ${gist(mat())}`; })); }
@@ -56,14 +57,14 @@ export class UI {
   }
   private machine(m: Machine): Kid[] {
     const w = this.a.world(), u = unit(m.type), out: Kid[] = [], linked = (o: boolean, i: number) => () => w.links.some(l => (o ? l.a === m.id && l.ap === i : l.b === m.id && l.bp === i));
-    out.push(h('p', { className: 'soft' }, u.blurb), h('div', { className: 'slot' }, this.text('div', () => m.text, () => `status ${m.level}`), h('div', { className: 'row', style: 'margin-top:6px' }, this.meter(() => m.util, () => m.level === 'idle' ? '' : m.level), this.text('span', () => (m.type === 'tank' ? `${vol(m.ins[0].m).toFixed(0)} of 150 kb` : `${(m.util * 100).toFixed(0)}% of ${u.cap} kb/d`), () => 'num')), h('style', {}, '#side .slot>.row>.bar{flex:1}')));
+    out.push(h('p', { className: 'soft' }, u.blurb), h('div', { className: 'slot' }, this.text('div', () => m.text, () => `status ${m.level}`), h('div', { className: 'row', style: 'margin-top:6px' }, this.meter(() => m.util, () => m.level === 'idle' ? '' : m.level), this.text('span', () => (m.type === 'tank' ? `${vol(m.ins[0].m).toFixed(0)} of 150 kb` : `${(m.util * 100).toFixed(0)}% of ${u.cap} kb/d`), () => 'num')), h('style', {}, '#side .slot>.row>.bar{flex:1}'), this.jamLine(m)));
     if (m.type === 'terminal') {
       const cut = [['Gas', 90, '#a9c4ff'], ['Naphtha', 315, '#ffc94d'], ['Kerosene', 500, '#5fd6b0'], ['Diesel', 670, '#4fae5a'], ['Residue', 9999, '#5a3a2c']] as const;
       out.push(h('div', { className: 'pick' }, ...CRUDES.map(c => { const p = props(crudeMaterial(c.id)); let prev = 0; const bars = cut.map(([n, t, col]) => { const f = fracBelow(crudeMaterial(c.id), t), v = f - prev; prev = f; return h('i', { title: `${n} ${(v * 100).toFixed(0)}%`, style: `width:${v * 100}%;background:${col}` }); }); return h('button', { className: m.set.crude === c.id ? 'on' : '', onclick: () => { m.set.crude = c.id; this.inspect(m); } }, h('b', {}, c.name), this.text('span', () => `$${w.crudePrice[c.id].toFixed(2)}`, () => 'num'), h('small', {}, `${c.note} ${p.api.toFixed(0)}° API, sulfur ${ppm(p.sulfurPpm)}`), h('span', { className: 'crude' }, ...bars)); })), h('p', { className: 'soft', style: 'font-size:13px' }, 'Bars show gas, naphtha, kerosene, diesel, and residue, left to right.'));
     }
     if (m.type === 'dock') {
       const cur = productById(String(m.set.product)); if (cur) out.push(h('b', {}, `${cur.name} specification`), this.specs(cur, () => m.ins[0].m));
-      out.push(h('div', { className: 'pick' }, ...PRODUCTS.map(p => { const s = h('small'); this.live.push(() => { const b = m.ins[0].m; if (vol(b) < 1e-4) { s.textContent = 'Nothing to test yet'; s.className = 'soft'; } else { const bad = p.check(b).filter(x => !x.ok); s.textContent = bad.length ? `Fails: ${bad.map(x => x.label.toLowerCase()).join(', ')}` : 'Meets specification'; s.style.color = m.set.product === p.id ? '' : bad.length ? '#d0a79f' : 'var(--ok)'; } }); return h('button', { className: m.set.product === p.id ? 'on' : '', onclick: () => { m.set.product = p.id; this.inspect(m); } }, h('span', {}, p.name), this.text('span', () => `$${w.netPrice(p.id).toFixed(0)}`, () => 'num'), s); })), this.check('Hold off-spec product', `Off, it sells as slop for about $${SLOP_PRICE}. On, it backs up instead.`, () => !!m.set.hold, v => (m.set.hold = v)));
+      out.push(h('div', { className: 'pick' }, ...PRODUCTS.map(p => { const s = h('small'); this.live.push(() => { const b = m.ins[0].m; if (vol(b) < 1e-4) { s.textContent = 'Nothing to test yet'; s.className = 'soft'; } else { const bad = p.check(b).filter(x => !x.ok); s.textContent = bad.length ? `Fails: ${bad.map(x => x.label[0].toLowerCase() + x.label.slice(1)).join(', ')}` : 'Meets specification'; s.style.color = m.set.product === p.id ? '' : bad.length ? '#d0a79f' : 'var(--ok)'; } }); return h('button', { className: m.set.product === p.id ? 'on' : '', onclick: () => { m.set.product = p.id; m.set.auto = false; this.inspect(m); } }, h('span', {}, p.name), this.text('span', () => `$${w.netPrice(p.id).toFixed(0)}`, () => 'num'), s); })), this.check('Pick the best grade for me', 'Sells as the highest-priced product it qualifies for. Choosing a product above turns this off.', () => !!m.set.auto, v => (m.set.auto = v)), this.check('Hold off-spec product', `Off, it sells as slop for about $${SLOP_PRICE}. On, it backs up instead.`, () => !!m.set.hold, v => (m.set.hold = v)));
     }
     if (m.type === 'tank') out.push(this.check('Outlet open', 'Close it to store product and sell later.', () => !!m.set.open, v => (m.set.open = v)));
     if (m.type === 'reformer') {
@@ -86,10 +87,10 @@ export class UI {
 
   // ---- panels ----
   private goals() {
-    const w = this.a.world(), g = GOALS[w.goal], c = w.contract, key = [w.goal, c?.product, c?.accepted, c?.volume, w.sandbox].join('|');
+    const w = this.a.world(), g = w.sandbox ? undefined : GOALS[w.goal], c = w.contract, key = [w.goal, c?.product, c?.accepted, c?.volume, w.sandbox].join('|');
     if (key !== this.goalKey) {
-      this.goalKey = key; const kids: Kid[] = [h('h2', {}, g ? g.title : 'All goals complete')];
-      const body = h('div', { className: 'body' }, g ? h('ol', {}, ...g.steps.map(s => h('li', {}, s))) : h('p', {}, 'Keep improving the plant, or start again with less.'), g ? h('div', {}, h('div', { className: 'bar' }, h('i')), h('span', { className: 'soft' })) : null, g ? h('p', { className: 'soft' }, [g.reward ? `Reward ${money(g.reward)}` : '', g.unlock.length ? `unlocks ${g.unlock.map(u => unit(u).name).join(', ')}` : ''].filter(Boolean).join(', ')) : null);
+      this.goalKey = key; const kids: Kid[] = [h('h2', {}, g ? g.title : w.sandbox ? 'Free build' : 'All goals complete')];
+      const body = h('div', { className: 'body' }, g ? h('ol', {}, ...g.steps.map(s => h('li', {}, s))) : h('p', {}, w.sandbox ? 'Every unit is unlocked and there are no goals. Change anything.' : 'Keep improving the plant, or try the sandbox.'), g ? h('div', {}, h('div', { className: 'bar' }, h('i')), h('span', { className: 'soft' })) : null, g ? h('p', { className: 'soft' }, [g.reward ? `Reward ${money(g.reward)}` : '', g.unlock.length ? `unlocks ${g.unlock.map(u => unit(u).name).join(', ')}` : ''].filter(Boolean).join(', ')) : null);
       if (c) body.append(h('div', { className: 'slot', id: 'contract' }, h('b', {}, `Contract: ${c.volume} kb of ${productById(c.product)!.name}`), h('p', { className: 'soft' }), c.accepted ? h('div', { className: 'bar ok' }, h('i')) : h('button', { className: 'main', style: 'margin-top:6px', onclick: () => { w.acceptContract(); this.goalKey = ''; } }, 'Accept'))); kids.push(body); this.goal.replaceChildren(...(kids.filter(Boolean) as Node[]));
     }
     if (g) { (this.goal.querySelector('.bar i') as HTMLElement).style.width = `${Math.min(100, g.progress(w) * 100)}%`; this.goal.querySelector('.bar + .soft')!.textContent = g.count(w); }
@@ -129,7 +130,7 @@ export function suggest(w: World, m: Machine): boolean {
   let best = Infinity, pick: number[] | null = null;
   for (let a = 0; a <= 20; a++) for (let b = 0; a + b <= 20; b++) for (let c = 0; a + b + c <= 20; c++) {
     const r = [a, b, c, 20 - a - b - c]; if (r.some((x, i) => x && !unitMix[i])) continue; const cost = r.reduce((t, x, i) => t + x * worth[i], 0); if (cost >= best) continue;
-    const mix = empty(); r.forEach((x, i) => { if (x) add(mix, unitMix[i]!, x / 20); }); if (props(mix).octane >= 87.3 && passes(PRODUCTS[0], mix)) { best = cost; pick = r; }
+    const mix = empty(); r.forEach((x, i) => { if (x) add(mix, unitMix[i]!, x / 20); }); if (props(mix).octane >= 87.6 && passes(PRODUCTS[0], mix)) { best = cost; pick = r; }
   }
   if (!pick) return false; pick.forEach((x, i) => (m.set[`r${i}`] = x * 5)); return true;
 }

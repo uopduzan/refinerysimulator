@@ -1,14 +1,17 @@
 # Refinery Simulator: design and technical plan
 
-Status: draft for review. No game code exists yet.
-Facts and numbers behind this plan are in [DOMAIN.md](DOMAIN.md).
+Status: a playable browser prototype exists. The player view is decided: overhead, factory-builder style.
+
+- [PROTOTYPE.md](PROTOTYPE.md): what is built, how it plays, how it was tested, and what to try next
+- [DOMAIN.md](DOMAIN.md): the refining facts and numbers behind the game
 
 ## 1. The game in one paragraph
 
 You run an oil refinery. You choose which crude to buy, set how each unit runs, blend
-the results into fuels that must pass a specification, and sell them. You start with a small,
-barely profitable plant and grow it into a complex one. The plant is a live 3D site that visibly
-responds: flares light, columns flood, coke drums fill, tanks rise and fall.
+the results into fuels that must pass a specification, and sell them. You start with an empty
+site, place units on a grid, and pipe them together. A small, barely profitable plant grows into a
+complex one. It is a live 3D site seen from above: flares light, tank roofs rise and fall, and
+every pipe shows what is moving through it.
 
 **The promise:** every number on screen has a cause you can find and change.
 
@@ -62,7 +65,8 @@ seriously, as consequences to prevent and not as spectacle to trigger.
 **Simplified on purpose**
 - No tray-by-tray column solving. Fast yield curves are calibrated to published data
 - Units settle toward their target with a lag, instead of full dynamic physics
-- Time is compressed, and pipes route themselves in version 1
+- Time and building costs are compressed, so a unit pays for itself in days and not years
+- You choose which ports to connect; the game finds the pipe's path
 
 **Out of scope for version 1:** drilling, lubricants, petrochemicals, multiplayer, and real company names.
 
@@ -71,11 +75,21 @@ flavor, and could support an expansion, but adding drilling now would mean makin
 
 ## 4. Player view
 
-Recommended: a **free camera over the 3D plant plus a control-room screen for each unit**.
-Click a unit in the world to open its panel, with trends, setpoints, and alarms.
+**Decided:** overhead view with a fixed angle, in the style of Factorio. You place units on a
+grid, connect outputs to inputs, and click anything to see and change it.
 
-Walking around in first person is left out of version 1. It needs far more art detail at eye level
-and does not add any decisions. It could come later as an inspection mode.
+What we borrow from factory games, and what is different here:
+
+| Factorio | Refinery Simulator |
+|---|---|
+| Items are identical | Every stream has its own density, sulfur, octane, and boiling range |
+| Recipes are fixed | You set the cut points, temperatures, and blend proportions |
+| One input makes one product | One barrel of crude makes everything at once, and all of it needs somewhere to go |
+| More throughput is better | Pushing a unit harder lowers its quality or its catalyst life |
+
+The third row creates the main puzzle. If one product backs up, the whole plant stops.
+
+Walking around in first person is left out. It could come later as an inspection mode.
 
 ## 5. Technology
 
@@ -103,8 +117,7 @@ and does not add any decisions. It could come later as an inspection mode.
 This game depends on a trustworthy simulation and clear panels more than on cinematic graphics.
 The third row matters most day to day: every change can be run and checked before you see it.
 
-If photorealism or first-person walking is a must, the answer changes to **Unreal** or **Unity**.
-That is cheap to decide now and expensive later.
+The overhead view settles this choice. Photorealism or first-person walking would have favored **Unreal** or **Unity**.
 
 ### Checked in this workspace
 
@@ -124,13 +137,12 @@ The X-ray view makes the chemistry visible, so it is the signature feature.
 ### Code layout
 
 ```
-sim/      simulation; runs without graphics
-data/     crudes, unit yields, product specs, prices
-game/     campaign, economy, contracts, saves
-render/   Three.js scene and shaders
-ui/       control panels
-desktop/  Electron and Steam
-assets/   Blender scripts and exported models
+src/sim/      simulation, economy, goals, saves; runs without graphics
+src/render/   Three.js scene, unit models, shaders
+src/ui/       control panels
+tests/        simulation tests, a campaign playthrough, a browser playthrough
+desktop/      Electron and Steam (not started)
+assets/       Blender scripts and exported models (not started)
 ```
 
 The simulation runs at a fixed step with a seeded random generator, so the same inputs always
@@ -163,18 +175,20 @@ also leaves demand unproven. Test it early with a store page and a demo.
 
 Each one ends with something you can try, and a decision to continue or change course.
 
-1. **Paper refinery.** Crude column, reformer, and blender in the browser with plain panels.
-   *Done when:* the book's worked problems pass as tests, and choosing crude and cut points is interesting.
-2. **Look and Steam test.** One detailed crude column with a flare at night, packaged as a Windows app.
-   *Done when:* it looks right and runs smoothly on your PC, and the overlay works.
-3. **Playable slice.** Stages 1 and 2 of the campaign in 3D with sound, saves, and a tutorial.
+1. **Overhead prototype. Built.** Fourteen units, six goals, a market, and saves, in the browser.
+   *Done when:* you have played it and we agree the decisions are interesting.
+2. **Steam test.** Package it as a Windows app.
+   *Done when:* it runs smoothly on your PC and the Steam overlay works.
+3. **Playable slice.** Sound, Blender models, a guided first ten minutes, and maintenance.
    *Done when:* someone who knows nothing about refining can turn a profit.
 4. **Demo and store page.**
 5. **Full campaign**, then release.
 
-## 9. Decisions needed
+## 9. Decisions
 
-1. **Player view:** overhead camera with control panels (recommended), or walking the plant in first person?
-2. **Audience:** accessible management game with real chemistry (recommended), or strict operator training?
-
-This plan assumes the recommended answer to both.
+| Question | Answer |
+|---|---|
+| Player view | Overhead, factory-builder style |
+| Audience | Open. The prototype assumes an accessible game with real chemistry, not operator training |
+| Pipes | Open. The prototype routes them for you; the alternative is laying each tile by hand |
+| Pace | Open. One day lasts 60 seconds at normal speed |

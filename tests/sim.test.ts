@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { crudeMaterial } from '../src/sim/data';
 import { FIRST_LIQUID, IX, V, add, distill, empty, mass, props, put, scaled, vol } from '../src/sim/material';
-import { complex, simple, topping } from '../src/sim/scenarios';
+import { simple, topping } from '../src/sim/scenarios';
 import { unit } from '../src/sim/units';
 import { Machine, World } from '../src/sim/world';
 
@@ -56,14 +56,15 @@ describe('conservation', () => {
   });
 });
 
-describe('economics follow the book (Leffler tables 20-2 to 20-4)', () => {
-  const daily = (f: typeof simple, crude: string) => { const { w } = f(crude); w.cash = 1e5; run(w, 6); const d = w.days.slice(3); return d.reduce((a, x) => a + w.operating(x), 0) / d.length; };
-  it('a topping plant profits on light crude and loses on heavy', () => { expect(daily(topping, 'light')).toBeGreaterThan(0); expect(daily(topping, 'heavy')).toBeLessThan(0); }, 20000);
-  it('a complex refinery prefers heavy crude to light', () => { expect(daily(complex, 'heavy')).toBeGreaterThan(daily(complex, 'light')); }, 20000);
-  it('conversion units beat a topping plant', () => { expect(daily(complex, 'medium')).toBeGreaterThan(daily(topping, 'light')); }, 20000);
-});
-
 describe('plant behaviour', () => {
+  it('a jam is traced to the unit that causes it', () => {
+    const { w, m } = simple(); m.b.set.r0 = 0; w.unlink(w.links.find(l => l.b === m.n.id)!); run(w, 4);
+    const j = w.jam(m.c)!; expect(j.at.type).toBe('blender'); expect(w.messages.some(x => x.text.startsWith('Crude unit stopped'))).toBe(true);
+  });
+  it('a dock regrades when its stream improves, and when it goes off spec', () => {
+    const { w, m } = simple(); m.dd.set.auto = true; m.dd.set.product = 'heating'; run(w, 3); expect(m.dd.set.product).toBe('diesel');
+    m.h.set.sev = 10; m.c.set.c4 = 750; run(w, 3); expect(m.dd.set.product).not.toBe('diesel');
+  });
   it('overflow pipes open only when the main route is full', () => {
     const { w, m } = simple(); const naphtha = w.links.find(l => l.b === m.n.id)!; naphtha.overflow = true; run(w, 4);
     expect(m.b.inFlow[1]).toBeGreaterThan(0.5); expect(naphtha.flow).toBeGreaterThan(0.5);

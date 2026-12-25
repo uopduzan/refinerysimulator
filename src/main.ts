@@ -10,12 +10,13 @@ const KEY = 'refinery-sim-save', SECONDS_PER_DAY = 60;
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: (v: string) => { try { localStorage.setItem(KEY, v); } catch { /* storage may be unavailable */ } } };
 const canvas = document.getElementById('view') as HTMLCanvasElement, scene = new Scene(canvas);
 let world = new World(), sel: Machine | Link | null = null, tool: string | null = null, rot = 0, from: Port | null = null, speed = 0, last = 1, viewing = false;
+let dirty = false;
 const mouse = { x: 0, y: 0, over: false }, keys = new Set<string>();
 
 const select = (s: Machine | Link | null) => { sel = s; ui.inspect(s); };
 const setTool = (t: string | null) => { tool = t; from = null; scene.portState.from = undefined; scene.showPath(null); if (t) select(null); refresh(); };
 const ui = new UI({
-  world: () => world, select, tool: setTool, current: () => tool, selection: () => sel, remove, refresh,
+  world: () => world, select, tool: setTool, focus: m => { scene.focus.set(m.x + 2, 0, m.y + 2); scene.pan(0, 0); select(m); }, current: () => tool, selection: () => sel, remove, refresh,
   speed: n => { if (n !== undefined) { if (n) last = n; speed = n; } return speed; }, xray: v => { if (v !== undefined) scene.xray = v; return scene.xray; },
   hasSave: () => !!store.get(), start,
 }, scene.icons());
@@ -27,7 +28,7 @@ function start(kind: string) {
   else { world = new World(Math.floor(performance.now() * 1000) | 0); if (kind === 'sandbox') { world.sandbox = true; world.cash = 50000; } }
   ui.reset(); setTool(null); select(null); speed = last = 1; frameAll();
 }
-function frameAll() { if (!world.machines.length) { scene.focus.set(30, 0, 26); scene.setZoom(34); return; } const xs = world.machines.flatMap(m => { const s = world.size(unit(m.type), m.rot); return [m.x, m.x + s.w]; }), ys = world.machines.flatMap(m => { const s = world.size(unit(m.type), m.rot); return [m.y, m.y + s.h]; }), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); scene.focus.set((x0 + x1) / 2, 0, (y0 + y1) / 2 - 1); scene.setZoom(Math.max((y1 - y0) * 1.15 + 9, ((x1 - x0) + 14) / (innerWidth / innerHeight))); }
+function frameAll() { if (!world.machines.length) { scene.focus.set(30, 0, 26); scene.setZoom(34); return; } const xs = world.machines.flatMap(m => { const s = world.size(unit(m.type), m.rot); return [m.x, m.x + s.w]; }), ys = world.machines.flatMap(m => { const s = world.size(unit(m.type), m.rot); return [m.y, m.y + s.h]; }), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys); scene.setZoom(Math.max((y1 - y0) * 0.95 + 14, ((x1 - x0) + 5) / (Math.max(400, innerWidth - 330) / innerHeight))); const px = scene.zoom / innerHeight; scene.focus.set((x0 + x1) / 2 - 155 * px, 0, (y0 + y1) / 2 + 20 * px); scene.pan(0, 0); }
 function remove() { if (!sel) return; if ('path' in sel) world.unlink(sel); else world.remove(sel); select(null); refresh(); }
 function portNear(x: number, y: number) { let best: Port | null = null, d = 0.75; for (const p of world.ports()) { const e = Math.hypot(p.x + 0.5 - x, p.y + 0.5 - y); if (e < d) { d = e; best = p; } } return best; }
 /** The port meant by the pointer: the nearest one, or a free matching port on the unit under it. */
@@ -56,7 +57,7 @@ function cancel() { if (from) { from = null; scene.portState.from = undefined; s
 
 let drag: { x: number; y: number; moved: boolean; button: number } | null = null;
 canvas.addEventListener('pointerdown', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = true; drag = { x: e.clientX, y: e.clientY, moved: false, button: e.button }; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = true; if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true; if (drag.moved) { const k = scene.zoom / innerHeight; scene.pan(-dx * k, -dy * k * 1.215); drag.x = e.clientX; drag.y = e.clientY; } } });
+canvas.addEventListener('pointermove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = dirty = true; if (drag) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true; if (drag.moved) { const k = scene.zoom / innerHeight; scene.pan(-dx * k, -dy * k * 1.215); drag.x = e.clientX; drag.y = e.clientY; } } });
 canvas.addEventListener('pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; refresh(); if (d.button === 2) cancel(); else if (d.button === 0) click(e.shiftKey); });
 canvas.addEventListener('pointerleave', () => { mouse.over = false; refresh(); }); canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => { e.preventDefault(); const a = scene.pick(e.clientX, e.clientY); scene.setZoom(scene.zoom * Math.exp(Math.sign(e.deltaY) * Math.min(0.22, Math.abs(e.deltaY) * 0.0016))); const b = scene.pick(e.clientX, e.clientY); scene.pan(a.x - b.x, a.y - b.y); }, { passive: false });
@@ -71,7 +72,8 @@ let prev = performance.now(), owed = 0, uiAt = 0, saveAt = prev;
 function loop(now: number) {
   const dt = Math.min(0.1, (now - prev) / 1000); prev = now; if (!ui.busy) { owed += dt * speed * TICKS_PER_DAY / SECONDS_PER_DAY; const until = performance.now() + 14; while (owed >= 1) { world.step(); owed--; if (performance.now() > until) { owed = 0; break; } } }
   const s = scene.zoom * dt * 0.75; if (keys.size && !ui.busy) scene.pan(((keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0)) * s, ((keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0)) * s);
-  scene.frame(world, dt, ui.busy ? 0 : speed, sel); ui.drawBadges(world, m => { const z = world.size(unit(m.type), m.rot); return scene.project(m.x + z.w / 2, scene.height(m.type) + 0.25, m.y + z.h / 2); }, scene.zoom < 48);
+  scene.frame(world, dt, ui.busy ? 0 : speed, sel); ui.drawBadges(world, m => { const z = world.size(unit(m.type), m.rot); return scene.project(m.x + z.w / 2, 0, m.y + z.h + 0.1); }, scene.zoom < 48);
+  if (dirty && !drag) { dirty = false; refresh(); }
   if (now - uiAt > 160) { uiAt = now; ui.tick(); if (mouse.over && !drag) refresh(); } if (now - saveAt > 10000) { saveAt = now; if (!viewing && world.machines.length) store.set(world.save()); }
   requestAnimationFrame(loop);
 }

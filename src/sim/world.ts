@@ -92,7 +92,7 @@ export class World {
     if (type === 'terminal') m.set.crude = 'light';
     if (type === 'reformer') m.set.auto = false;
     if (type === 'blender') m.set.mix = false;
-    if (type === 'dock') { m.set.product = ''; m.ins[0].cap = 4; }
+    if (type === 'dock') { m.set.product = ''; m.set.auto = true; m.ins[0].cap = 4; }
     if (type === 'tank') { m.outs[0] = m.ins[0] = { m: empty(), cap: 150 }; m.set.open = true; }
     this.machines.push(m); this.cash -= def.cost; this.today.build = (this.today.build ?? 0) - def.cost; this.version++;
     return m;
@@ -143,8 +143,25 @@ export class World {
     for (const p of PRODUCTS) this.sellRate[p.id] += ((this.tickSold[p.id] ?? 0) / DT - this.sellRate[p.id]) * DT * 2;
     this.rate += (this.tickOp / DT - this.rate) * DT * 6;
     if (this.tick % 25 === 0) this.market();
-    if (this.tick % 50 === 0) this.checkGoals();
+    if (this.tick % 50 === 0) { this.checkGoals(); this.watchJams(); }
     if (this.tick % TICKS_PER_DAY === 0) this.endDay();
+  }
+  /** Follow a jam downstream to the unit that causes it. */
+  jam(m: Machine): { at: Machine; text: string } | null {
+    const seen = new Set<number>(); let cur = m;
+    while (cur.limit && !seen.has(cur.id)) {
+      seen.add(cur.id); const i = unit(cur.type).outs.findIndex(o => o.name === cur.limit), ls = this.links.filter(l => l.a === cur.id && l.ap === i);
+      if (!ls.length) return { at: cur, text: `${cur.limit} from the ${unit(cur.type).name} has no pipe.` };
+      const l = ls.find(l => { const b = this.byId(l.b).ins[l.bp]; return vol(b.m) > b.cap * 0.8; }) ?? ls[0], next = this.byId(l.b);
+      if (!next.limit) return { at: next, text: `The ${unit(next.type).name} cannot take all the ${cur.limit}. ${next.type === 'blender' ? 'Use more of it in the recipe, or add' : 'Add another unit, or run'} a second pipe to a dock set to Overflow only.` };
+      cur = next;
+    }
+    return null;
+  }
+  private jammed = false;
+  private watchJams() {
+    const m = this.machines.find(m => m.type === 'cdu' && m.level === 'bad' && m.limit), j = m ? this.jam(m) : null;
+    if (j && !this.jammed) this.say(`Crude unit stopped. ${j.text}`, 'warn'); this.jammed = !!j;
   }
   private runMachine(m: Machine) {
     const def = unit(m.type), ema = 0.03;
@@ -217,7 +234,7 @@ export class World {
   operating(l: Ledger) { return cashKinds.reduce((t, k) => t + (l[k] ?? 0), 0); }
   private endDay() { this.days.push(this.today); if (this.days.length > 30) this.days.shift(); this.today = {}; this.soldLast = this.soldToday; this.soldToday = {}; if (this.cash < 0) this.book('opex', this.cash * 0.01); }
   private checkGoals() {
-    const g = GOALS[this.goal]; if (!g) return;
+    const g = GOALS[this.goal]; if (!g || this.sandbox) return;
     if (g.progress(this) >= 1) { this.goal++; this.cash += g.reward; g.unlock.forEach(u => this.unlocked.add(u)); this.version++; this.say(`Goal complete: ${g.title}. Reward: $${g.reward}k.${g.unlock.length ? ` Unlocked: ${g.unlock.map(u => unit(u).name).join(', ')}.` : ''}`, 'good'); }
   }
 

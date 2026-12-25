@@ -63,11 +63,18 @@ export const UNITS: UnitDef[] = [
     plan: (m, dt, w) => {
       const b = m.ins[0].m, have = vol(b);
       if (have < 1e-4) return 'Waiting for product';
-      if (!m.set.product) {
-        if (have < 1) return 'Sampling the first delivery';
-        const best = PRODUCTS.filter(p => passes(p, b)).sort((x, y) => w.price[y.id] - w.price[x.id])[0];
-        m.set.product = best ? best.id : 'slop';
-        w.say(best ? `A dock is now selling ${best.name}. You can change this in its panel.` : 'A dock is receiving something no buyer wants. It will sell as slop.', best ? 'info' : 'warn');
+      if (!m.set.product && have < 1) return 'Sampling the first delivery';
+      if (!m.set.product || (m.set.auto && w.tick % 25 === 0)) {
+        const now = productById(String(m.set.product)), good = PRODUCTS.filter(p => passes(p, b)).sort((x, y) => w.netPrice(y.id) - w.netPrice(x.id))[0], holds = now && passes(now, b);
+        // Change grade when the current one fails, or when a clearly better one is open.
+        if (!now || (!holds && good) || (holds && good && w.netPrice(good.id) > w.netPrice(now.id) + 3)) {
+          const id = good ? good.id : 'slop';
+          if (id !== m.set.product) {
+            const why = now && !holds ? now.check(b).find(s => !s.ok) : undefined;
+            w.say(!good ? 'A dock is receiving something no buyer wants. It will sell as slop.' : why ? `${now!.name} went off spec (${why.label.toLowerCase()} ${why.have}, ${why.need}). Selling it as ${good.name}.` : `A dock is now selling ${good.name}.`, !good || why ? 'warn' : 'info');
+            m.set.product = id;
+          }
+        }
       }
       const p = productById(String(m.set.product)), v = Math.min(60 * dt, have), fails = p ? p.check(b).filter(s => !s.ok) : [];
       if (p && fails.length && m.set.hold) return `Holding: off spec on ${fails[0].label.toLowerCase()}`;
@@ -137,10 +144,12 @@ export const UNITS: UnitDef[] = [
       if (!t) return 'Set the blend proportions';
       let v = 40 * dt, who = -1;
       r.forEach((x, i) => { if (x > 0) { const lim = vol(m.ins[i].m) / (x / t); if (lim < v) { v = lim; who = i; } } });
-      if (v < 40 * dt * 0.01) return who < 0 || m.set.mix ? 'Waiting for components' : `Waiting for component ${'ABCD'[who]}`;
+      const idle = r.findIndex((x, i) => x === 0 && vol(m.ins[i].m) > m.ins[i].cap * 0.9);
+      const stuck = idle >= 0 && !m.set.mix ? `Component ${'ABCD'[idle]} is full, but the recipe uses none of it` : undefined;
+      if (v < 40 * dt * 0.01) return stuck ?? (who < 0 || m.set.mix ? 'Waiting for components' : `Waiting for component ${'ABCD'[who]}`);
       const out = empty();
       r.forEach((x, i) => { if (x > 0) { const f = part(m.ins[i].m, v * x / t); for (let j = 0; j < out.length; j++) out[j] += f[j]; } });
-      return { take: r.map(x => v * x / t), outs: [out], short: false };
+      return { take: r.map(x => v * x / t), outs: [out], short: false, note: stuck };
     },
   },
   {

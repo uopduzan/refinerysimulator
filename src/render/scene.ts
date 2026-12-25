@@ -9,6 +9,11 @@ import { Model, model } from './models';
 import { coreMaterial, flameMaterial, glowMaterial, groundMaterial, pipeMaterial, plumeMaterial, shared } from './shaders';
 
 const LOW = 0.32, HIGH = 0.68, PR = 0.13;
+/** Soft round glow for lamps. */
+function dotTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d')!, r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, '#fff'); r.addColorStop(0.12, '#ffffffd0'); r.addColorStop(0.35, '#ffffff38'); r.addColorStop(1, '#fff0'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+}
 interface MView { group: THREE.Group; body: THREE.Mesh; cores: THREE.Mesh[]; roof?: THREE.Mesh; flame?: THREE.Mesh; glow?: THREE.Mesh; model: Model }
 interface LView { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; phase: number }
 
@@ -30,7 +35,7 @@ export class Scene {
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0006; this.sun.shadow.normalBias = 0.04; this.scene.add(this.sun, this.sun.target, this.hemi, this.ports, this.ghost, this.preview);
     const g = new THREE.Mesh(new THREE.PlaneGeometry(W + 120, HT + 120), this.ground.material); g.rotation.x = -Math.PI / 2; g.position.set(W / 2, 0, HT / 2); g.receiveShadow = true; this.scene.add(g);
     const s = new THREE.Shape(); s.moveTo(0.42, 0); s.lineTo(0.02, 0.34); s.lineTo(0.02, 0.15); s.lineTo(-0.4, 0.15); s.lineTo(-0.4, -0.15); s.lineTo(0.02, -0.15); s.lineTo(0.02, -0.34); s.closePath(); this.portGeo = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2);
-    this.plume = new THREE.Points(new THREE.BufferGeometry(), plumeMaterial()); this.lamps = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: '#ffc56b', size: 7, sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.plume.frustumCulled = this.lamps.frustumCulled = false; this.plume.renderOrder = 5; this.scene.add(this.plume, this.lamps);
+    this.plume = new THREE.Points(new THREE.BufferGeometry(), plumeMaterial()); this.lamps = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: dotTexture(), color: '#ffc56b', size: 7, sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.plume.frustumCulled = this.lamps.frustumCulled = false; this.plume.renderOrder = 5; this.scene.add(this.plume, this.lamps);
     this.ring = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.9 })); this.scene.add(this.ring); this.resize();
   }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.view(); }
@@ -94,12 +99,12 @@ export class Scene {
   }
 
   showGhost(type: string | null, x = 0, y = 0, rot = 0, ok = true, w?: World) {
-    this.ghost.clear(); this.ground.grid.value = type ? 1 : this.portState.from ? 0.7 : 0.0; if (!type || !w) return;
+    (this.ghost.children[0] as THREE.Mesh | undefined)?.geometry.dispose(); this.ghost.clear(); this.ground.grid.value = type ? 1 : this.portState.from ? 0.7 : 0.0; if (!type || !w) return;
     const d = unit(type), s = rot % 2 ? [d.h, d.w] : [d.w, d.h], pad = new THREE.Mesh(new THREE.PlaneGeometry(s[0], s[1]).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: ok ? '#6fe05a' : '#ff4a33', transparent: true, opacity: 0.4, depthWrite: false })); pad.position.set(x + s[0] / 2, 0.04, y + s[1] / 2);
     const body = new THREE.Mesh(model(type).geo, new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.62 })); this.place(body, type, x, y, rot); this.ghost.add(pad, body);
     for (const p of w.portsAt({ id: -1, type, x, y, rot } as Machine)) { const me = new THREE.Mesh(this.portGeo, p.out ? this.mats.out : this.mats.in); me.position.set(p.x + 0.5, 0.07, p.y + 0.5); me.rotation.y = -(p.out ? p.dir : (p.dir + 2) % 4) * Math.PI / 2; this.ghost.add(me); }
   }
-  showPath(path: Cell[] | null) { this.preview.clear(); if (!path) return; const g = new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), m = new THREE.MeshBasicMaterial({ color: '#8dff6a', transparent: true, opacity: 0.6, depthWrite: false }); for (const c of path) { const t = new THREE.Mesh(g, m); t.position.set(c.x + 0.5, 0.06, c.y + 0.5); this.preview.add(t); } }
+  showPath(path: Cell[] | null) { (this.preview.children[0] as THREE.Mesh | undefined)?.geometry.dispose(); this.preview.clear(); if (!path) return; const g = new THREE.PlaneGeometry(0.62, 0.62).rotateX(-Math.PI / 2), m = new THREE.MeshBasicMaterial({ color: '#8dff6a', transparent: true, opacity: 0.6, depthWrite: false }); for (const c of path) { const t = new THREE.Mesh(g, m); t.position.set(c.x + 0.5, 0.06, c.y + 0.5); this.preview.add(t); } }
   private select(w: World, sel: Machine | Link | null) {
     for (const [id, v] of this.lviews) v.mat.uniforms.uLit.value = sel && 'path' in sel && sel.id === id ? 1 : 0;
     if (!sel || 'path' in sel) { this.ring.visible = false; return; }
@@ -113,7 +118,7 @@ export class Scene {
     this.sun.position.set(this.focus.x - Math.cos(a) * 34 * day - 14, 34, this.focus.z + 16); this.sun.target.position.copy(this.focus); this.sun.target.updateMatrixWorld();
     const sc = this.sun.shadow.camera, ext = Math.max(this.zoom * 0.95, 14); if (sc.right !== ext) { sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 140; sc.updateProjectionMatrix(); }
     const low = 1 - Math.min(1, Math.abs(h - 13) / 7); this.sun.color.setHSL(0.09 + 0.02 * low, 0.75 - 0.35 * low, 0.72 + 0.12 * low); this.sun.intensity = 0.35 + 2.5 * day; if (day < 0.05) this.sun.color.set('#7f9bd0'); this.hemi.intensity = 0.32 + 0.75 * day; this.scene.environmentIntensity = 0.1 + 0.28 * day;
-    (this.lamps.material as THREE.PointsMaterial).opacity = 0.95 * (1 - day); (this.lamps.material as THREE.PointsMaterial).size = Math.max(3, 230 / this.zoom);
+    (this.lamps.material as THREE.PointsMaterial).opacity = 0.95 * (1 - day); (this.lamps.material as THREE.PointsMaterial).size = Math.max(6, 1100 / this.zoom);
     this.ground.material.color.setScalar(1);
     for (const m of w.machines) {
       const v = this.mviews.get(m.id)!; v.body.material = this.xray ? this.ghostly : this.solid; v.body.castShadow = !this.xray;
