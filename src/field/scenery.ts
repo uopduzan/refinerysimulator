@@ -11,6 +11,7 @@ import { TILE, asset, siteMaterial } from './asset';
 import type { Rung } from './asset';
 import type { Placed, Site, Solid } from './body';
 import { FAR_BANK, WATER, height } from './ground';
+import { EQUIPMENT } from './equipment';
 import { Item, JETTY, Layout, PAD, PYLONS, RAIL, SHORE, rnd } from './layout';
 
 const FILES = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/scenery/*.glbz', { query: '?url', import: 'default', eager: true })).map(([p, url]) => [p.slice(p.lastIndexOf('/') + 1, -5), url]));
@@ -22,19 +23,42 @@ export const ABOUT: Record<string, [string, string]> = {
   bigtank: ['Crude storage tank', 'Holds about 9,000 cubic metres. The low wall around it catches a spill.'], midtank: ['Product tank', 'Finished fuel waits here before it is shipped.'], daytanks: ['Day tanks', 'Small tanks with additives and dye for finished fuel.'], sphere: ['LPG sphere', 'Propane and butane stay liquid under pressure. A ball is the strongest shape for that.'], bullets: ['LPG bullets', 'Pressure vessels for liquid gas.'],
   cooling: ['Cooling tower', 'Fans pull air through falling water. The plume is clean water vapor, not smoke.'], substation: ['Electrical substation', 'Steps grid power down for pumps and compressors.'], control: ['Control room', 'Built to survive a blast. Operators run the whole plant from here.'], office: ['Office and laboratory', 'Samples from every unit are tested here around the clock.'], warehouse: ['Warehouse', 'Spare pumps, valves, and gaskets.'], workshop: ['Workshop', 'Pumps and exchangers come here for repair.'], firehouse: ['Fire station', 'Large refineries have their own fire crew.'], firewater: ['Firewater pumps', 'Feeds every hydrant and monitor on the site.'],
   clarifier: ['Water treatment', 'Oil and sludge settle out before the water leaves the site.'], laydown: ['Laydown yard', 'Pipe and parts for the next project.'], trailers: ['Contractor office', 'Home of the maintenance crew.'], skid: ['Metering skid', 'Measures and boosts flow.'], chemicals: ['Chemical injection', 'Tiny doses that stop corrosion and foam.'], analyzer: ['Analyzer shelter', 'Instruments test the product every few minutes.'], crane: ['Mobile crane', 'Lifts exchangers and columns into place.'], scaffold: ['Scaffold', 'Somebody is working above.'],
+  pumpset: ['Feed pump', 'Pushes oil into the unit beside it. If it trips, start it from the post on its south side.'], burnerpanel: ['Burner panel', 'Lights the furnace of the unit beside it and watches the flames.'], pickup: ['Pickup truck', 'How the crew gets around.'], car: ['Parked car', 'Somebody is on shift.'], forklift: ['Forklift', 'Moves drums and pallets around the yard.'],
   jetty: ['Marine jetty', 'Loading arms swing over and lock onto the ship.'], railcar: ['Rail tank cars', 'Carry fuel inland.'], fireengine: ['Fire engine', 'Carries foam, because water alone does not stop burning oil.'], tanker: ['Tanker truck', 'Carries about 35,000 litres.'], gatehouse: ['Gatehouse', 'Everyone signs in.'], pylon: ['Power line', 'Connects the plant to the grid.'],
 };
 
+for (const e of EQUIPMENT) ABOUT[e.id] ??= [e.name, e.about];
 const LEAFY = new Set(['oak', 'oak2', 'pine', 'shrub', 'reeds']), CARS = new Set(['pickup', 'car', 'carred', 'tanker', 'fireengine', 'forklift', 'crane']);
 const CUT = /* glsl */`float leafCut(vec2 m,vec3 n){ if(m.x>2.) return 1.; vec2 q=m-.5; return 1.15-length(q)*2.1+(n3(vec3(m*8.,dot(n,vec3(13.,37.,71.))*9.))-.5)*1.9; }`;
 const SWAY = /* glsl */`if(surf.z>12.5&&surf.z<13.5){ float t=uTime*1.3+position.x*3.+position.z*2.; transformed.x+=sin(t)*.006*(1.+position.y); transformed.z+=cos(t*.8)*.005*(1.+position.y); }`;
-export function sceneryMaterial(m: Model, name: string): HeroMaterial {
+/** Colors a person or vehicle can change: skin, coveralls, hair, hard hat, and paint. Then headlights, brakes, and beacon. */
+export interface Tints { uTint: { value: THREE.Color[] }; uSignal: { value: THREE.Vector3 } }
+export const tint = (...c: string[]): Tints => ({ uTint: { value: ['#fff', '#fff', '#fff', '#fff', '#fff'].map((w, i) => new THREE.Color(c[i] ?? w)) }, uSignal: { value: new THREE.Vector3(1, 0, 0) } });
+const PLAIN = tint();
+/** Paint for parked cars, chosen by where they stand. */
+const PAINTS = /* glsl */`vec3 paintAt(vec2 p){ float h=fract(sin(dot(floor(p*2.),vec2(12.99,78.23)))*4375.5)*8.; return h<1.?vec3(.55,.56,.55):h<2.?vec3(.022,.024,.027):h<3.?vec3(.30,.31,.32):h<4.?vec3(.016,.05,.13):h<5.?vec3(.28,.018,.014):h<6.?vec3(.09,.10,.11):h<7.?vec3(.62,.60,.54):vec3(.03,.09,.06); }`;
+/** Surfaces only people and vehicles have. */
+const RIG = /* glsl */`if(k==18){ c*=uTint[0]*(.93+.14*n3(vP*42.))*(.97+.06*n3(vP*260.)); sRough=.52; sGlow=c*vec3(.10,.028,.014)*uDay; }
+        else if(k==19){ float th=n3(vP*420.); c*=uTint[1]*(.88+.16*n3(vP*3.1))*(.92+.16*th); sRough=.93; sBump=px<.004?(th-.5)*.0006:0.; }
+        else if(k==20){ c*=uTint[2]*(.55+.9*n3(vP*vec3(230.,34.,230.))); sRough=.55; }
+        else if(k==21){ c*=uTint[3]; sRough=.30+.12*mid; }
+        else if(k==22){ sRough=.06; }
+        else if(k==23){ float th=n3(vP*380.); c*=.9+.2*th; sRough=.88; sBump=px<.004?(th-.5)*.0005:0.; }
+        else if(k==24){ vec2 g=vP.xy*260.; sRough=.32; sMetal=.25; c*=.9+.1*step(.5,fract(g.x+g.y)); sGlow=c*.10*(1.-uDay); }
+        else if(k==25){ c*=uTint[4]*vPaint; sRough=.20+.10*mid; float mud=smoothstep(.95,.2,vP.y)*smoothstep(.38,.7,f3(vP*2.6+4.)); c=mix(c,vec3(.23,.18,.125),mud*.42); sRough=mix(sRough,.9,mud*.7); }
+        else if(k==26){ sRough=.18; sGlow=c*((1.-uDay)*.9+uSignal.y*3.2); }
+        else if(k==27){ sMetal=1.; sRough=.13+.14*mid; }
+        else if(k==28){ sRough=.08; sGlow=c*((1.-uDay)*5.*uSignal.x+.12); }
+        else if(k==29){ sRough=.15; sGlow=c*uSignal.z*4.5*step(.5,fract(uTime*1.7+floor(vP.z*2.6+.5)*.5)); }
+        else if(k==30){ c=vec3(.012,.018,.02); sRough=.04; }
+        else `;
+export function sceneryMaterial(m: Model, name: string, tints?: Tints): HeroMaterial {
   const h = siteMaterial(m), base = h.material.onBeforeCompile, leafy = LEAFY.has(name), glow = CARS.has(name) ? 0 : 1; if (leafy) h.material.side = THREE.DoubleSide;
   h.material.onBeforeCompile = (s, r) => {
-    base.call(h.material, s, r); s.uniforms.uWindow = { value: glow }; const swap = (a: string, b: string) => { if (!s.fragmentShader.includes(a)) throw new Error('The unit shader changed: ' + a); s.fragmentShader = s.fragmentShader.replace(a, b); };
-    s.vertexShader = s.vertexShader.replace('uniform float uSpin;', 'uniform float uSpin,uTime;').replace('vP=position*8.;', SWAY + 'vP=position*8.;');
-    swap('void surface(inout vec3 c){', `uniform float uWindow; ${CUT}\nvoid surface(inout vec3 c){`); swap('if(k!=8&&k!=9&&k!=1&&k!=6&&k!=3){', 'if(k<11&&k!=8&&k!=9&&k!=1&&k!=6&&k!=3){'); swap('if(k!=9&&k!=8){ c=mix(c,vec3(.36', 'if(k!=9&&k!=8&&(k<11||k>13)){ c=mix(c,vec3(.36');
-    swap('float grime=', /* glsl */`if(k==11){ sRough=.05; c*=.55; sBump=0.; if(up<.5&&uWindow>.5) sGlow=vec3(1.,.66,.34)*.42*(1.-uDay)*step(.42,h13(floor(vP*vec3(.45,.6,.45))+3.)); else if(up>.5){ sRough=.12; sBump=(n3(vec3(vP.xz*2.2,uTime*.5))-.5)*.02; } }
+    base.call(h.material, s, r); s.uniforms.uWindow = { value: glow }; Object.assign(s.uniforms, tints ?? PLAIN); const swap = (a: string, b: string) => { if (!s.fragmentShader.includes(a)) throw new Error('The unit shader changed: ' + a); s.fragmentShader = s.fragmentShader.replace(a, b); };
+    s.vertexShader = s.vertexShader.replace('uniform float uSpin;', 'uniform float uSpin,uTime;').replace('vP=position*8.;', SWAY + 'vP=position*8.; vPaint=vec3(1.);\n#ifdef USE_INSTANCING\nvPaint=paintAt(instanceMatrix[3].xz);\n#endif\n').replace('varying vec3 vP,vNo;', 'varying vec3 vP,vNo; flat varying vec3 vPaint;' + PAINTS);
+    swap('void surface(inout vec3 c){', `uniform float uWindow; uniform vec3 uTint[5],uSignal; flat varying vec3 vPaint; ${CUT}\nvoid surface(inout vec3 c){`); swap('if(k!=8&&k!=9&&k!=1&&k!=6&&k!=3){', 'if(k<11&&k!=8&&k!=9&&k!=1&&k!=6&&k!=3){'); swap('if(k!=9&&k!=8){ c=mix(c,vec3(.36', 'if(k!=9&&k!=8&&(k<11||(k>13&&k<18))){ c=mix(c,vec3(.36');
+    swap('float grime=', RIG + /* glsl */`if(k==11){ sRough=.05; c*=.55; sBump=0.; if(up<.5&&uWindow>.5) sGlow=vec3(1.,.66,.34)*.42*(1.-uDay)*step(.42,h13(floor(vP*vec3(.45,.6,.45))+3.)); else if(up>.5){ sRough=.12; sBump=(n3(vec3(vP.xz*2.2,uTime*.5))-.5)*.02; } }
         else if(k==12){ float row=seam(vP.y*9.,.2); sRough=.2; sGlow=c*(1.1+1.4*row*step(.35,h13(floor(vec3(vP.x*5.,vP.y*9.,floor(uTime*.4)))))); c*=.2; }
         else if(k==13){ if(leafCut(vM,vNo)<.5) discard; c*=(.62+.75*n3(vec3(vM*9.,3.)))*(.75+.5*big); sRough=.85; }
         else if(k==14){ c*=.45+1.*f3(vec3(vP.x*7.,vP.y*1.2,vP.z*7.)); sRough=.95; }

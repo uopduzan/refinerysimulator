@@ -24,13 +24,14 @@ function geometry(mesh: THREE.Mesh) {
   for (let i = 0; i < p.count; i++) v.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).toArray(pos, i * 3);
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(src.index);
   for (const [name, from] of [['normal', 'normal'], ['uv', 'uv'], ['color', 'color'], ['surf', '_surf']]) g.setAttribute(name, src.attributes[from]);
+  for (const n of ['skinIndex', 'skinWeight']) if (src.attributes[n]) g.setAttribute(n, src.attributes[n]);
   g.computeBoundingSphere(); g.computeBoundingBox(); return g;
 }
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /** Unpack one model file: gzip around a compressed glTF. */
 export async function readHero(file: ArrayBuffer): Promise<Model> {
-  const glb = await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), { scene } = await loader.parseAsync(glb, ''), x = scene.userData as Pick<Model, 'cores' | 'stacks' | 'lamps' | 'top' | 'flare'>;
-  const lods = [0, 1, 2].map(i => geometry(scene.getObjectByName(`lod${i}`) as THREE.Mesh)); return { geo: lods[1], lods, cores: x.cores, stacks: x.stacks, lamps: x.lamps, top: x.top, flare: x.flare };
+  const glb = await new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), { scene } = await loader.parseAsync(glb, ''), x = scene.userData as Pick<Model, 'cores' | 'stacks' | 'lamps' | 'top' | 'flare' | 'bones'>;
+  const lods = [0, 1, 2].map(i => geometry(scene.getObjectByName(`lod${i}`) as THREE.Mesh)); return { geo: lods[1], lods, cores: x.cores, stacks: x.stacks, lamps: x.lamps, top: x.top, flare: x.flare, bones: x.bones };
 }
 /** Load every detailed model. A unit whose file fails to load keeps its simple shape. */
 export async function loadHeroes() {

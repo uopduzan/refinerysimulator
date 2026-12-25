@@ -80,40 +80,7 @@ def gatehouse(k):
     """Security post. The road runs past its south side; the game adds the moving arm."""
     k.box((0, 1.2, .12), (4.4, 3.6, .24), 'concrete', CONCRETE); k.box((0, 1.2, .7), (3.6, 2.8, 1.), 'white'); k.box((0, 1.2, 1.75), (3.5, 2.7, 1.2), '#27333b', GLASS); [k.box((sx * 1.75, 1.2 + sy * 1.35, 1.75), (.12, .12, 1.2), 'white') for sx in (-1, 1) for sy in (-1, 1)]; k.box((0, .8, 2.5), (5, 4.6, .3), 'blue'); k.box((-1.86, 1.2, 1.2), (.06, .9, 2.), 'frame'); [k.cyl((x, -.9, 0), (x, -.9, 1), .11, 'rail') for x in (-2.6, 2.6)]; k.lamps.append(V(0, -1.4, 2.3)); k.box((3.2, -1.1, .55), (.45, .45, 1.1), 'rail')
 
-# ---- vehicles, facing east ------------------------------------------------
-def glass(k, r): hull(k, r, '#1d262c', GLASS)
-
-@asset(5.6, 2.2)
-def pickup(k):
-    c = '#e8e6de'; hull(k, [section(-2.7, .92, .48, .98), section(-.7, .95, .42, 1.02), section(1.1, .95, .42, 1.06), section(2.3, .92, .45, .98), section(2.68, .8, .55, .88)], c); glass(k, [section(-.62, .82, 1.0, 1.02, .01), section(-.5, .78, 1., 1.7, .1), section(.75, .76, 1., 1.72, .1), section(1.45, .84, 1., 1.05, .01)]); k.box((.12, 0, 1.75), (1.2, 1.44, .07), c, CLEAN, bevel=.03); [k.box((-.02, s * .8, 1.36), (.09, .05, .7), c, CLEAN, bevel=0) for s in (-1, 1)]
-    k.box((-1.72, 0, 1.0), (1.86, 1.6, .06), 'black', RUBBER, bevel=0); [k.box((-1.72, s * .87, 1.12), (1.96, .12, .32), c, CLEAN) for s in (-1, 1)]; k.box((-2.66, 0, 1.1), (.1, 1.8, .34), c, CLEAN); k.box((-1.72, .42, 1.12), (.8, .5, .22), 'orange', CLEAN); k.box((-1.4, -.4, 1.14), (.5, .5, .25), 'grey')
-    for x in (-1.75, 1.72): [wheel(k, x, s * .86, .39, .27, s) for s in (-1, 1)]
-    k.box((2.72, 0, .55), (.14, 1.7, .22), 'dark', RUBBER); k.box((-2.78, 0, .52), (.12, 1.7, .2), 'galv', GALV); [k.box((2.66, s * .66, .8), (.06, .32, .16), 'lamp', LAMP, bevel=0) for s in (-1, 1)]; [k.box((-2.73, s * .82, .95), (.04, .12, .24), 'red', CLEAN, bevel=0) for s in (-1, 1)]; k.box((.1, 0, 1.84), (.35, 1., .11), 'orange', CLEAN); k.cyl((-2.4, .8, 1.2), (-2.4, .8, 3.1), .015, 'orange', seg=4); k.box((-2.2, .8, 2.95), (.4, .02, .28), 'orange', CLEAN, bevel=0); [k.box((.9, s * 1.02, 1.12), (.12, .16, .14), 'black', RUBBER) for s in (-1, 1)]; [k.box((.2, s * .955, .75), (.9, .01, .2), 'blue', CLEAN, bevel=0) for s in (-1, 1)]
-
-def saloon(k, c):
-    hull(k, [section(-2.2, .82, .45, .88), section(-1.5, .88, .32, .95), section(1.2, .88, .32, .92), section(2.05, .84, .36, .8), section(2.25, .7, .42, .7)], c); glass(k, [section(-1.6, .7, .92, .94, .01), section(-.9, .68, .9, 1.38, .12), section(.35, .68, .9, 1.4, .12), section(1.15, .74, .9, .93, .01)]); k.box((-.28, 0, 1.41), (1.2, 1.24, .05), c, CLEAN)
-    for x in (-1.35, 1.4): [wheel(k, x, s * .8, .33, .22, s) for s in (-1, 1)]
-    [k.box((2.2, s * .55, .62), (.05, .3, .12), 'lamp', LAMP, bevel=0) for s in (-1, 1)]; [k.box((-2.22, s * .6, .72), (.03, .3, .12), 'red', CLEAN, bevel=0) for s in (-1, 1)]
-@asset(4.8, 2)
-def car(k): saloon(k, '#7e8a92')
-@asset(4.8, 2)
-def carred(k): saloon(k, '#8e3226')
-
-@asset(14, 2.8)
-def tanker(k): truck(k, 0, 0, 'red', 'steel')
-
-@asset(9, 2.8)
-def fireengine(k):
-    c = '#b3241a'; k.box((-.2, 0, .75), (8.2, 1.1, .3), 'black'); k.box((-1.3, 0, 1.85), (5.6, 2.4, 2.), c, CLEAN, bevel=.08); hull(k, [section(1.7, 1.2, .6, 2.9), section(3.3, 1.2, .6, 2.85), section(3.95, 1.15, .65, 1.7)], c); glass(k, [section(2., 1.21, 1.75, 2.6, .05), section(3.36, 1.18, 1.75, 2.6, .05), section(3.75, 1.1, 1.74, 1.8, .01)]); k.box((-1.3, 0, 1.5), (5.62, 2.42, .16), 'white', CLEAN, bevel=0)
-    for x in (-2.7, 2.6): [wheel(k, x, s * 1.05, .52, .34, s) for s in (-1, 1)]
-    for q in (-3.2, -1.9, -.6, .7): [k.box((q, s * 1.21, 2.1), (1.1, .03, .85), 'galv', GALV) for s in (-1, 1)]
-    for y in (-.35, .35): k.tube([(-4, y, 3.05), (2.2, y, 3.2)], .04, 'galv', GALV)
-    [k.cyl((x, -.35, 3.07 + (x + 4) * .024), (x, .35, 3.07 + (x + 4) * .024), .025, 'galv', GALV, seg=4) for x in np.arange(-3.8, 2.2, .45)]; k.box((2.7, 0, 3.), (.4, 1.6, .2), '#2b62c9', CLEAN); [k.box((3.94, s * .8, 1.05), (.06, .4, .2), 'lamp', LAMP, bevel=0) for s in (-1, 1)]; k.cyl((-1.5, 0, 2.85), (-1.5, 0, 3.4), .1, c, CLEAN); k.cyl((-1.5, 0, 3.4), (-.5, 0, 3.6), .08, c, CLEAN)
-
-@asset(3.6, 1.4)
-def forklift(k):
-    k.box((-.3, 0, .65), (1.8, 1.1, .7), 'rail', CLEAN, bevel=.08); k.box((-1.1, 0, .85), (.4, 1.1, .8), 'dark'); [k.beam((x, y, 1.), (x * .9, y, 2.15), .07, 'dark', 'L') for x in (-.8, .5) for y in (-.48, .48)]; k.box((-.15, 0, 2.17), (1.5, 1.1, .06), 'dark'); k.box((-.35, 0, 1.15), (.5, .5, .15), 'black', RUBBER); k.box((-.6, 0, 1.45), (.1, .5, .5), 'black', RUBBER)
-    [k.box((.75, y, 1.3), (.1, .1, 2.4), 'dark') for y in (-.35, .35)]; [k.box((1.35, y, .1), (1.1, .12, .05), 'dark') for y in (-.28, .28)]; k.box((.83, 0, .4), (.05, .95, .55), 'dark'); [wheel(k, x, s * .5, r, .2, s) for x, r in ((.45, .33), (-.85, .25)) for s in (-1, 1)]
+# ---- facing east. Cars and trucks are in rig_kit -------------------------
 
 @asset(16, 7)
 def crane(k):
@@ -127,3 +94,56 @@ def crane(k):
     for i in range(n):
         for j in range(4): p, q = C[j], C[(j + 1) % 4]; k.cyl(a + d * (2 + (L - 4) * i / n) + p * .95, a + d * (2 + (L - 4) * (i + 1) / n) + q * .95, .028, 'rail', CLEAN, seg=3, caps=False)
     k.cyl(b, b - V(0, 0, 14), .025, 'black', seg=4); k.box(b - V(0, 0, 14.4), (.5, .5, .8), 'rail', CLEAN); k.cyl(V(-3.6, .2, 3.4), b, .025, 'black', seg=4)
+
+def gauge(k, c, face=(0, -1, 0), r=.055):
+    """Pressure gauge with a dial, ticks, and a needle."""
+    c, f = V(*c), V(*face); k.lathe([(r * 1.12, -.035), (r * 1.12, .012), (r, .016), (r, .004)], c, f, 'steel', GALV); k.disc(c + f * .005, f, r, 'white', CLEAN); a = np.cross(V(0, 0, 1), f)
+    if k.lod: return
+    for i in range(9): t = math.radians(-130 + i * 32.5); d = a * math.sin(t) + V(0, 0, 1) * math.cos(t); k.box(c + f * .007 + d * r * .82, (r * .05, .002, r * .2), 'black', CLEAN, bevel=0, axes=np.array([np.cross(d, f), f, d]))
+    d = a * -.5 + V(0, 0, 1) * .866; k.box(c + f * .009 + d * r * .3, (r * .07, .002, r * .85), 'red', CLEAN, bevel=0, axes=np.array([np.cross(d, f), f, d]))
+def button(k, c, color, r=.022, mushroom=False):
+    c = V(*c); k.lathe([(r * 1.35, 0), (r * 1.35, .012), (r, .014)], c, (0, -1, 0), 'steel', GALV, seg=[20, 10, 6][k.lod]); k.lathe([(r * (1.6 if mushroom else .95), .012), (r * (1.7 if mushroom else .95), .03), (r * .8, .042), (0, .045)], c, (0, -1, 0), color, CLEAN, seg=[20, 10, 6][k.lod])
+
+def fine(k):
+    """Rounder pipes and edges, for things seen from arm's length."""
+    f = k.seg; k.seg = lambda r, lo=6, hi=72: max(lo, min(hi, int(f(r, lo, hi) * [3, 1.8, 1][k.lod])))
+
+@asset(3.4, 1.8)
+def pumpset(k):
+    """Feed pump with its start station on the south side. Used by the pump job."""
+    fine(k)
+    x0, z = -.75, .78; k.box((0, .1, .09), (3.3, 1.5, .18), 'concrete', CONCRETE, bevel=.03); k.box((-.35, .15, .24), (2.05, .74, .12), 'dark', bevel=.012)
+    for y in (-.21, .51): k.box((-.35, y, .3), (2.05, .05, .1), 'dark', bevel=.006)
+    m = V(x0, .15, z); k.cyl(m - V(.34, 0, 0), m + V(.34, 0, 0), .235, 'blue', step=.2)
+    for i in range([28, 14, 0][k.lod]): t = 2 * math.pi * i / [28, 14, 1][k.lod]; e = V(0, math.cos(t), math.sin(t)); k.box(m + e * .25, (.62, .012, .055), 'blue', bevel=0, axes=np.array([V(1, 0, 0), np.cross(V(1, 0, 0), e), e]))
+    k.lathe([(.25, 0), (.265, .02), (.265, .06), (.2, .09), (0, .09)], m + V(.33, 0, 0), (1, 0, 0), 'blue'); k.lathe([(.265, 0), (.265, .16), (.235, .2), (.1, .21)], m - V(.33, 0, 0), (-1, 0, 0), 'blue'); k.lathe([(.18, .212), (0, .212)], m - V(.33, 0, 0), (-1, 0, 0), 'black', DECK)
+    k.box(m + V(0, -.27, .12), (.26, .14, .2), 'blue', bevel=.015); k.box(m + V(0, -.345, .12), (.2, .012, .15), 'blue', bevel=.004); [k.box(m + V(q, .0, -.36), (.09, .5, .14), 'blue', bevel=.01) for q in (-.22, .22)]; k.torus(m + V(0, 0, .3), (0, 1, 0), .035, .01, 'steel', GALV, seg=14)
+    k.tube([m + V(0, -.27, .02), m + V(0, -.27, -.2), (-1.0, -.42, .3), (-1.0, -.55, .24), (-1.0, -.55, .4)], .018, 'black', RUBBER, bend=.06)
+    c = V(-.16, .15, z); k.cyl(c - V(.2, 0, 0), c + V(.3, 0, 0), .035, 'galv', GALV); k.lathe([(.12, 0), (.145, .01), (.145, .26), (.12, .27)], c - V(.14, 0, 0), (1, 0, 0), 'rail'); [k.lathe([(.147, q), (.152, q + .008), (.147, q + .016)], c - V(.14, 0, 0), (1, 0, 0), 'black', CLEAN) for q in (.06, .12, .18)] if k.lod == 0 else None; k.box(c + V(-.01, 0, -.26), (.24, .16, .3), 'rail', bevel=.01)
+    b = V(.17, .15, z); k.lathe([(.07, 0), (.115, .02), (.115, .2), (.15, .24), (.15, .28)], b, (1, 0, 0), 'grey'); k.bolts(b + V(.285, 0, 0), (1, 0, 0), .125, 8, .011, .03); k.box(b + V(.14, 0, -.27), (.2, .22, .26), 'grey', bevel=.015); k.lathe([(0, 0), (.022, 0), (.022, .05), (0, .055)], b + V(.1, 0, .115), (0, 0, 1), 'rail', CLEAN)
+    v = V(.47, .15, z); k.lathe([(.15, 0), (.225, .02), (.25, .06), (.25, .16), (.2, .21), (.1, .24)], v, (1, 0, 0), 'grey'); k.box(v + V(.1, 0, -.32), (.16, .42, .2), 'grey', bevel=.015)
+    for i in range([10, 6, 0][k.lod]): k.lathe([(.013, 0), (.013, .02), (0, .024)], v + V(.02, 0, 0) + .235 * V(0, math.cos(i * .628), math.sin(i * .628)), (-1, 0, 0), 'galv', GALV, seg=6)
+    k.pipe([v + V(.22, 0, 0), (1.42, .15, z), (1.42, .15, -.1)], .085, 'steel', GALV); k.flange((.76, .15, z), (1, 0, 0), .085); k.valve((1.02, .15, z), (1, 0, 0), .085); k.lathe([(.16, 0), (.16, .05), (.12, .07)], (1.42, .15, .17), (0, 0, 1), 'dark')
+    k.pipe([v + V(.11, 0, .2), (.58, .15, 1.72), (.58, .62, 1.72), (.58, .62, -.1)], .065, 'steel', GALV); k.flange((.58, .15, 1.06), (0, 0, 1), .065); k.valve((.58, .15, 1.36), (0, 0, 1), .065, up=(0, -1, 0)); k.lathe([(.14, 0), (.14, .05), (.1, .07)], (.58, .62, .17), (0, 0, 1), 'dark')
+    k.tube([(.58, .09, 1.14), (.58, -.02, 1.14), (.58, -.02, 1.2)], .01, 'steel', GALV); gauge(k, (.58, -.03, 1.26)); k.tube([(.86, .15, z + .08), (.86, .15, z + .24)], .01, 'steel', GALV); gauge(k, (.86, .13, z + .3))
+    k.cyl((.2, .5, .3), (.2, .5, 1.2), .02, 'galv', GALV); k.lathe([(0, 0), (.06, .02), (.07, .06), (.07, .24), (.06, .28), (0, .3)], (.2, .5, 1.15), (0, 0, 1), 'steel', GALV); [k.tube([(.2, .5 - .06, 1.15 + q), (.2 + q * .3, .34, 1.1), (.36, .3, .88 + q)], .007, 'steel', GALV) for q in (.05, .2)] if k.lod < 2 else None
+    # The start station.
+    s = V(-1.0, -.56, 0); k.box(s + V(0, 0, .19), (.2, .16, .02), 'galv', GALV, bevel=0); k.box(s + V(0, 0, .72), (.07, .07, 1.1), 'galv', GALV, bevel=.006); k.box(s + V(0, -.02, 1.3), (.24, .13, .38), 'grey', bevel=.014); k.box(s + V(0, -.088, 1.3), (.205, .008, .345), 'grey', bevel=.003); k.box(s + V(0, -.06, 1.51), (.3, .22, .014), 'galv', GALV, bevel=0)
+    button(k, s + V(-.045, -.092, 1.36), '#1f9a4a'); button(k, s + V(.045, -.092, 1.36), '#c8261b', mushroom=True); k.box(s + V(0, -.094, 1.44), (.15, .004, .035), 'white', CLEAN, bevel=0); gauge(k, s + V(0, -.092, 1.23), r=.045); k.box(s + V(0, -.05, .98), (.2, .02, .13), 'rail', CLEAN, bevel=0); k.box(s + V(0, -.062, 1.0), (.16, .004, .03), 'black', CLEAN, bevel=0)
+
+@asset(2.2, 1.4)
+def burnerpanel(k):
+    """Burner control panel and its gas valves. Used by the furnace job: start button, flame lamps, and a sight glass."""
+    fine(k)
+    k.box((0, .1, .07), (2.1, 1.2, .14), 'concrete', CONCRETE, bevel=.02); o = V(-.35, .1, 0); k.box(o + V(0, 0, .2), (1.0, .42, .12), 'dark', bevel=.008); k.box(o + V(0, 0, 1.03), (.98, .4, 1.56), 'casing', bevel=.016); k.box(o + V(0, -.02, 1.86), (1.12, .6, .035), 'galv', GALV, bevel=.006); [k.box(o + V(q, -.207, 1.03), (.455, .014, 1.48), 'casing', bevel=.005) for q in (-.237, .237)]
+    [k.cyl(o + V(q, -.222, z - .05), o + V(q, -.222, z + .05), .009, 'steel', GALV) for q in (-.478, .478) for z in (.5, 1.05, 1.6)] if k.lod < 2 else None; [k.box(o + V(q, -.226, .98), (.018, .03, .14), 'black', CLEAN, bevel=.004) for q in (-.03, .03)]
+    d = o + V(-.237, -.216, 1.5); k.box(d, (.34, .014, .22), 'black', CLEAN, bevel=.004); k.box(d - V(0, .008, 0), (.3, .004, .18), '#2f8f9a', SCREEN, bevel=0)
+    for i in range(6): p = o + V(.09 + (i % 3) * .145, -.214, 1.6 - (i // 3) * .11); k.lathe([(.024, 0), (.024, .012), (.018, .014)], p, (0, -1, 0), 'steel', GALV, seg=[16, 8, 6][k.lod]); k.lathe([(.018, .012), (.013, .024), (0, .027)], p, (0, -1, 0), ('#2fbf5a', '#2fbf5a', '#ffb02e')[i % 3], CLEAN, seg=[16, 8, 6][k.lod]); k.box(p + V(0, -.002, -.042), (.07, .003, .016), 'white', CLEAN, bevel=0) if k.lod < 2 else None
+    button(k, o + V(.1, -.214, 1.28), '#1f9a4a', .026); button(k, o + V(.235, -.214, 1.28), '#e8b21a', .026); button(k, o + V(.38, -.214, 1.28), '#c8261b', .028, True); [k.box(o + V(q, -.216, 1.345), (.1, .003, .022), 'white', CLEAN, bevel=0) for q in (.1, .235, .38)]
+    k.box(o + V(-.237, -.216, .62), (.3, .004, .22), 'rail', CLEAN, bevel=0); [k.box(o + V(-.237, -.219, .68 - i * .04), (.24, .003, .014), 'black', CLEAN, bevel=0) for i in range(4)] if k.lod < 2 else None; [k.box(o + V(.237, -.216, .5 + i * .035), (.3, .012, .012), 'dark', bevel=0) for i in range(8)] if k.lod < 2 else None
+    k.cyl(o + V(-.4, 0, 1.87), o + V(-.4, 0, 1.96), .035, 'dark'); k.lathe([(.05, 0), (.05, .09), (.03, .12), (0, .125)], o + V(-.4, 0, 1.96), (0, 0, 1), '#ffb02e', CLEAN)
+    # Gas train: shut-off valves, a control valve, gauges, and the pilot line.
+    for x, r, c in ((.42, .045, 'rail'), (.72, .06, 'rail')):
+        k.pipe([(x, .32, -.05), (x, .32, 1.5), (x, .62, 1.5)], r, c, PAINT); k.valve((x, .32, .55), (0, 0, 1), r, up=(0, -1, 0)); k.flange((x, .32, 1.28), (0, 0, 1), r)
+    k.control_valve((.72, .32, .98), (0, 0, 1), .06); [k.box((x, .42, .85), (.05, .06, 1.4), 'galv', GALV, bevel=.004) for x in (.32, .86)]; k.box((.59, .42, 1.2), (.6, .04, .05), 'galv', GALV, bevel=0)
+    k.tube([(.42, .28, .86), (.42, .1, .86), (.42, .1, .94)], .008, 'steel', GALV); gauge(k, (.42, .09, 1.0)); [k.tube([o + V(q, .1, .3), o + V(q, .3, .3), (.5 + q * .2, .5, .24), (.5 + q * .2, .5, .7)], .016, 'black', RUBBER, bend=.05) for q in (.1, .3)] if k.lod < 2 else None

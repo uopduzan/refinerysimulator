@@ -32,3 +32,17 @@ it('co-op groundwork: two copies of the world stay identical when they receive t
   run(a, 2); run(b, 2); send({ do: 'set', id: c.id, key: 'c3', value: 520 }); run(a, 4); run(b, 4);
   expect(a.day).toBeGreaterThan(5); expect(a.stats.sold.jet).toBeGreaterThan(1); expect(a.save()).toBe(b.save()); expect(apply(a, { do: 'remove', id: 9999 })).toContain('no longer');
 });
+describe('trouble on units, and fires', () => {
+  it('a tripped feed pump and dead burners slow the unit until someone fixes them', () => {
+    for (const kind of ['pump', 'furnace'] as const) { const { w, m } = topping(); run(w, 3); const was = m.c.util, i = w.trip(m.c, kind); run(w, 1); expect(m.c.util).toBeLessThan(was * 0.6); apply(w, { do: 'fix', id: i.id }); run(w, 1.5); expect(m.c.util).toBeGreaterThan(was * 0.85); }
+  });
+  it('a forgotten leak catches fire, and water puts it out', () => {
+    const { w, m } = simple(); run(w, 2); w.hazards = true; const l = w.links.find(l => l.a === m.c.id && l.path.length > 3)!, i = w.strike(l, 'leak'); for (let d = 0; d < 8 && i.kind === 'leak'; d += 0.25) run(w, 0.25); expect(i.kind).toBe('fire'); run(w, 0.3); expect(l.flow).toBeLessThan(0.5);
+    for (let n = 0; n < 20 && w.incidents.includes(i); n++) apply(w, { do: 'douse', id: i.id, amount: 0.1 }); expect(w.incidents.includes(i)).toBe(false);
+  });
+  it('a drill changes nothing in the plant', () => {
+    const money = (drill: boolean) => { const { w } = simple(); run(w, 2); if (drill) { expect(apply(w, { do: 'drill', kind: 'fire' })).toBe(true); expect(typeof apply(w, { do: 'drill', kind: 'pump' })).toBe('string'); } const c = w.cash; run(w, 1); return w.cash - c; };
+    expect(money(true)).toBeCloseTo(money(false), 6);
+  });
+  it('removing a unit clears its trouble, and trouble survives saving', () => { const { w, m } = topping(); run(w, 1); w.trip(m.c, 'pump'); expect(World.load(w.save()).incidents[0].machine).toBe(m.c.id); w.remove(m.c); expect(w.incidents.length).toBe(0); run(w, 0.1); });
+});

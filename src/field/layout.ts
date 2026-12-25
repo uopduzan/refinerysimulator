@@ -6,6 +6,7 @@
 import { unit } from '../sim/units';
 import { HT, W, World } from '../sim/world';
 import { TILE } from './asset';
+import { EQUIPMENT } from './equipment';
 
 export const PAD = 40, GW = W + 2 * PAD, GH = HT + 2 * PAD;
 export const N = 1, E = 2, S = 4, WE = 8;
@@ -19,10 +20,12 @@ export const HIGHWAY = -27, RAIL = -15, PYLONS = -23, SHORE = HT * TILE + 96, JE
 export interface Item { name: string; x: number; z: number; /** Turn to the left, in radians. */ turn: number; scale?: number }
 export interface Layout { roads: Uint8Array; ground: Uint8Array; items: Item[]; /** Fence lines in tiles. */ x0: number; y0: number; x1: number; y1: number; gate: { x: number; z: number } | null }
 /** Footprint in tiles, facing the road on its south side when `front`. */
-interface Plot { name: string; w: number; h: number; front?: boolean; ground?: number; near?: string }
+interface Plot { name: string; w: number; h: number; front?: boolean; ground?: number; near?: string; /** Unit types it serves. */ serves?: string[]; most?: number }
 const P = (name: string, w: number, h: number, front = false, near?: string, ground = GRAVEL): Plot => ({ name, w, h, front, near, ground });
 const FIRST = [P('control', 3, 2, true, undefined, SLAB), P('substation', 2, 2, true), P('cooling', 5, 2, true), P('parking', 3, 2, true, 'control', PARKING), P('bigtank', 5, 5, false, 'bigtank'), P('office', 3, 2, true, 'control', SLAB), P('firehouse', 3, 2, true, undefined, SLAB), P('warehouse', 4, 3, true, undefined, SLAB), P('sphere', 3, 3, false, 'sphere'), P('workshop', 3, 2, true, 'warehouse', SLAB), P('firewater', 2, 2, true, 'firehouse'), P('bigtank', 5, 5, false, 'bigtank'), P('sphere', 3, 3, false, 'sphere'), P('clarifier', 2, 2), P('clarifier', 2, 2, false, 'clarifier'), P('bullets', 3, 2, false, 'sphere')];
 const REST = [P('bigtank', 5, 5, false, 'bigtank'), P('bigtank', 5, 5, false, 'bigtank'), P('midtank', 3, 3, false, 'midtank'), P('daytanks', 3, 2), P('laydown', 2, 2, true, 'warehouse'), P('midtank', 3, 3, false, 'midtank'), P('substation', 2, 2, true), P('midtank', 3, 3, false, 'midtank'), P('trailers', 2, 1, true, 'trailers'), P('cooling', 5, 2, true), P('daytanks', 3, 2), P('laydown', 2, 2, true), P('bullets', 3, 2), P('sphere', 3, 3, false, 'sphere'), P('clarifier', 2, 2, false, 'clarifier'), P('warehouse', 4, 3, true, 'warehouse', SLAB), P('parking', 3, 2, true, 'office', PARKING), P('workshop', 3, 2, true, 'warehouse', SLAB)];
+/** Working equipment, by how much it matters: first those a plant cannot run without, then the rest. */
+const GEAR: (Plot & { rank: number })[] = EQUIPMENT.map(e => ({ name: e.id, w: e.w, h: e.h, front: false, ground: SLAB, serves: e.near as string[], most: e.most, rank: e.rank }));
 const MOST: Record<string, number> = { bigtank: 54, midtank: 46, daytanks: 22, laydown: 10, substation: 6, trailers: 8, cooling: 5, bullets: 5, sphere: 6, warehouse: 3, clarifier: 6, parking: 3, workshop: 2 };
 const TINY = ['skid', 'chemicals', 'analyzer'];
 const LITTER = ['drums', 'dumpster', 'bottles', 'toilet', 'scaffold', 'hosebox', 'warning', 'shower', 'forklift', 'barrier'];
@@ -75,23 +78,25 @@ export function plan(w: World, old?: Layout): Layout {
   const put = (p: Plot, x: number, y: number, side: number) => {
     const flip = side % 2 === 1, pw = flip ? p.h : p.w, ph = flip ? p.w : p.h; for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) { taken[at(x + i, y + j)] = 1; ground[at(x + i, y + j)] = p.ground ?? GRAVEL; } spots.push({ p, x, y, w: pw, h: ph });
     const cx = (x + pw / 2) * TILE, cz = (y + ph / 2) * TILE, turn = -side * Math.PI / 2; if (p.name !== 'parking') { items.push({ name: p.name, x: cx, z: cz, turn }); return; }
-    const co = Math.cos(turn), si = Math.sin(turn); for (let r = 0; r < 2; r++) for (let i = 0; i < 7; i++) if (rnd(x + i, y + r, 5) < 0.72) { const u = (i - 3) * 3.1, v = r ? 4 : -4; items.push({ name: ['car', 'pickup', 'car', 'carred'][Math.floor(rnd(x + i, y + r, 6) * 4)], x: cx + u * co + v * si, z: cz - u * si + v * co, turn: turn + Math.PI / 2 + (rnd(x + i, y + r, 7) < 0.5 ? Math.PI : 0) }); }
+    const co = Math.cos(turn), si = Math.sin(turn); for (let r = 0; r < 2; r++) for (let i = 0; i < 7; i++) if (rnd(x + i, y + r, 5) < 0.72) { const u = (i - 3) * 3.1, v = r ? 4 : -4; items.push({ name: ['car', 'pickup', 'car', 'car'][Math.floor(rnd(x + i, y + r, 6) * 4)], x: cx + u * co + v * si, z: cz - u * si + v * co, turn: turn + Math.PI / 2 + (rnd(x + i, y + r, 7) < 0.5 ? Math.PI : 0) }); }
   };
-  const place = (p: Plot, fresh = false) => {
+  const serve = (p: Plot) => w.machines.filter(m => p.serves?.includes(m.type)).map(m => { const s = w.size(unit(m.type), m.rot); return { x: m.x + s.w / 2, y: m.y + s.h / 2, r: (s.w + s.h) / 4 }; }), place = (p: Plot, fresh = false) => {
+    const users = serve(p); if (p.serves?.length && !users.length) return false;
     let best: { x: number; y: number; side: number } | null = null, top = -1e9; const kin = spots.filter(s => s.p.name === (p.near ?? '')), same = p.near === p.name ? [] : spots.filter(s => s.p.name === p.name);
     for (const flip of p.w === p.h ? [0] : [0, 1]) { const pw = flip ? p.h : p.w, ph = flip ? p.w : p.h; for (let y = y0; y <= y1 - ph; y++) for (let x = x0; x <= x1 - pw; x++) {
       let ok = true; for (let j = 0; ok && j < ph; j++) for (let i = 0; i < pw; i++) if (!free(x + i, y + j)) { ok = false; break; } if (!ok) continue;
       let side = 0, score = rnd(x, y, p.w * 31 + p.name.length) * 2; if (p.front) { const t = touches(x, y, pw, ph); if (t.side < 0 || (p.w !== p.h && t.side % 2 !== flip)) continue; side = t.side; score += t.share * 6; } else if (flip) side = 1;
       let edge = 0; for (let i = -1; i <= pw; i++) for (const j of [-1, ph]) if (!free(x + i, y + j)) edge++; for (let j = 0; j < ph; j++) for (const i of [-1, pw]) if (!free(x + i, y + j)) edge++; score += (edge / (pw + ph)) * 2.2;
-      const gap = (s: { x: number; y: number }) => Math.hypot(s.x - x, s.y - y); if (fresh && kin.length) score += Math.min(22, ...kin.map(gap)) * 0.4; else if (kin.length) score -= Math.min(...kin.map(gap)) * 0.25; if (same.length) score += Math.min(30, ...same.map(gap)) * 0.12; if (score > top) { top = score; best = { x, y, side }; }
+      const gap = (s: { x: number; y: number }) => Math.hypot(s.x - x, s.y - y); if (fresh && kin.length) score += Math.min(22, ...kin.map(gap)) * 0.4; else if (kin.length) score -= Math.min(...kin.map(gap)) * 0.25; if (same.length) score += Math.min(30, ...same.map(gap)) * 0.12; if (users.length) { const d = Math.min(...users.map(u => Math.hypot(x + pw / 2 - u.x, y + ph / 2 - u.y) - u.r)); if (d > 14) continue; score -= d * 1.6; } if (score > top) { top = score; best = { x, y, side }; }
     } }
     if (best) put(p, best.x, best.y, best.side); return !!best;
   };
-  const size = (x1 - x0) * (y1 - y0), all = [...FIRST, ...REST], known = new Map(all.map(p => [p.name, p])), goal = size * 0.7; let used = 0, first = FIRST.slice(0, Math.max(2, Math.round(size / 150)));
+  const size = (x1 - x0) * (y1 - y0), all = [...FIRST, ...REST, ...GEAR], known = new Map(all.map(p => [p.name, p])), goal = size * 0.7; let used = 0, first = FIRST.slice(0, Math.max(2, Math.round(size / 150)));
   if (old) for (const it of old.items) { const p = known.get(it.name); if (!p) continue; const side = (Math.round(-it.turn / (Math.PI / 2)) + 4) % 4, flip = side % 2 === 1, pw = flip ? p.h : p.w, ph = flip ? p.w : p.h, x = Math.round(it.x / TILE - pw / 2), y = Math.round(it.z / TILE - ph / 2); let ok = true; for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) if (!free(x + i, y + j)) ok = false; if (ok) { put(p, x, y, side); used += pw * ph; const n = first.findIndex(q => q.name === p.name); if (n >= 0) first = first.filter((_, i) => i !== n); } }
   for (const m of w.machines) for (const l of w.links) if (l.a === m.id || l.b === m.id) used += l.path.length / 2; for (const m of w.machines) { const s = w.size(unit(m.type), m.rot); used += s.w * s.h; }
   for (const p of first) if (place(p)) used += p.w * p.h;
-  const count = (p: Plot) => spots.filter(s => s.p.name === p.name).length;
+  const count = (p: Plot) => spots.filter(s => s.p.name === p.name).length, wants = (p: Plot) => Math.min(p.most ?? 1, p.serves?.length ? Math.ceil(serve(p).length / 1.5) : Math.max(1, Math.round(w.machines.length / 7)));
+  for (const rank of [1, 2, 3]) for (let n = 1; n < 7; n++) for (const p of GEAR) if (p.rank === rank && count(p) < n && n <= wants(p) && place(p)) used += p.w * p.h;
   for (let miss = 0, i = 0; used < goal && miss < REST.length; i++) { const p = REST[i % REST.length]; if (count(p) < MOST[p.name] && place(p, count(p) % 5 === 4)) { used += p.w * p.h; miss = 0; } else miss++; }
 
   // Open ground away from everything is lawn.

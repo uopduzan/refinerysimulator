@@ -27,7 +27,7 @@ button.main:hover:not(:disabled), button.on:hover { background: #ffc83c; }
 #top .gap { flex: 1; } #top .set { display: flex; align-items: center; gap: 4px; } #top .set + .set { margin-left: 10px; }
 
 #goal { left: 10px; top: 64px; width: 292px; } #goal ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; } #goal li::marker { color: var(--go); font-weight: 700; }
-.bar { height: 9px; background: var(--slot); border-radius: 2px; overflow: hidden; box-shadow: inset 0 1px 2px #000a; } .bar i { display: block; height: 100%; background: var(--go); } .bar.ok i { background: var(--ok); } .bar.warn i { background: var(--warn); } .bar.bad i { background: var(--bad); }
+.bar { height: 9px; background: var(--slot); border-radius: 2px; overflow: hidden; box-shadow: inset 0 1px 2px #000a; } .bar i { display: block; height: 100%; background: var(--go); } .bar.ok i { background: var(--ok); } .bar.hot i { background: #ff7a2e; } .bar.warn i { background: var(--warn); } .bar.bad i { background: var(--bad); }
 #side { right: 10px; top: 64px; width: 344px; max-height: calc(100% - 208px); overflow: hidden auto; scrollbar-color: #6b665c #232220; }
 #side > h2 { position: sticky; top: 0; z-index: 2; }
 .status { font-weight: 600; } input[type=range] { width: 100%; accent-color: var(--go); margin: 4px 0 0; height: 20px; cursor: pointer; } .ctl b { font-size: 17px; } .ctl p { font-size: 13px; }
