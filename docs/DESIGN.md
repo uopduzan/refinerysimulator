@@ -3,6 +3,7 @@
 Status: a playable browser prototype exists. The player view is decided: overhead, factory-builder style.
 
 - [PROTOTYPE.md](PROTOTYPE.md): what is built, how it plays, how it was tested, and what to try next
+- [MODELS.md](MODELS.md): how the detailed 3D units are made
 - [DOMAIN.md](DOMAIN.md): the refining facts and numbers behind the game
 
 ## 1. The game in one paragraph
@@ -142,7 +143,7 @@ src/render/   Three.js scene, unit models, shaders
 src/ui/       control panels
 tests/        simulation tests, a campaign playthrough, a browser playthrough
 desktop/      Electron and Steam (not started)
-assets/       Blender scripts and exported models (not started)
+assets/       Blender scripts and exported models, see MODELS.md
 ```
 
 The simulation runs at a fixed step with a seeded random generator, so the same inputs always

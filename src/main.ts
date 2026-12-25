@@ -1,4 +1,5 @@
 import './ui/style.css';
+import { loadHeroes } from './render/hero';
 import { Scene } from './render/scene';
 import { complex, simple } from './sim/scenarios';
 import { describe } from './sim/material';
@@ -8,6 +9,7 @@ import { UI, gist, h } from './ui/ui';
 
 const KEY = 'refinery-sim-save', SECONDS_PER_DAY = 60;
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: (v: string) => { try { localStorage.setItem(KEY, v); } catch { /* storage may be unavailable */ } } };
+await loadHeroes();
 const canvas = document.getElementById('view') as HTMLCanvasElement, scene = new Scene(canvas);
 let world = new World(), sel: Machine | Link | null = null, tool: string | null = null, rot = 0, from: Port | null = null, speed = 0, last = 1, viewing = false;
 let dirty = false;

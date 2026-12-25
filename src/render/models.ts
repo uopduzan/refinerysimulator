@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { unit } from '../sim/units';
+import { heroes } from './hero';
 
 export interface Core { r: number; h: number; x: number; y: number; z: number; lying?: boolean; hot: string; cool: string }
-export interface Model { geo: THREE.BufferGeometry; cores: Core[]; stacks: [number, number, number][]; lamps: [number, number, number][]; top: number; flare?: [number, number, number] }
+export interface Model { geo: THREE.BufferGeometry; cores: Core[]; stacks: [number, number, number][]; lamps: [number, number, number][]; top: number; flare?: [number, number, number]; /** Detail levels, finest first, on units made in Blender. */ lods?: THREE.BufferGeometry[] }
 
 const C = { steel: '#b9b6ad', white: '#dcd8cc', dark: '#5b5a57', rail: '#e3b21c', rust: '#8a5236', concrete: '#8d8a82', brick: '#9a5a3f', green: '#5f7f63', blue: '#4f7590', red: '#a8412f', black: '#2f2e2d' };
 class Kit {
@@ -63,7 +64,7 @@ const recipes: Record<string, (k: Kit) => void> = {
 };
 const cache = new Map<string, Model>();
 export function model(type: string): Model {
-  const hit = cache.get(type); if (hit) return hit;
+  const hit = heroes.get(type) ?? cache.get(type); if (hit) return hit;
   const k = new Kit(), d = unit(type); k.box(d.w - 0.16, 0.12, d.h - 0.16, 0, 0, 0, '#77746c').box(d.w - 0.3, 0.02, d.h - 0.3, 0, 0.12, 0, '#8b877d');
   recipes[type](k); const m = k.done(); cache.set(type, m); return m;
 }
