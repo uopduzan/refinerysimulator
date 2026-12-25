@@ -240,7 +240,9 @@ export class World {
       this.stats.lostMass += (p.lost ?? 0) * s; if (def.perKb) this.book('opex', -def.perKb * taken * s);
     }
     m.util += (((def.ins.length ? taken : made) * s) / (def.cap * DT) - m.util) * ema;
-    if (who >= 0 && s < 0.9) {
+    const job = this.incidents.find(i => i.machine === m.id && !i.drill);
+    if (job) status('warn', job.kind === 'furnace' ? 'Burners are out. Relight them on site' : 'Feed pump stopped. Restart it on site');
+    else if (who >= 0 && s < 0.9) {
       const linked = this.links.some(l => l.a === m.id && l.ap === who), name = def.outs[who].name;
       if (!def.ins.length) status('ok', linked ? 'Supplying all your units can take' : 'Ready to connect');
       else if (m.util < 0.05) status('bad', linked ? `Stopped: ${name} is backed up` : `Stopped: ${name} has nowhere to go`, name);

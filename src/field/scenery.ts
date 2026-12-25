@@ -17,6 +17,8 @@ import { Item, JETTY, Layout, PAD, PYLONS, RAIL, SHORE, rnd } from './layout';
 const FILES = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/scenery/*.glbz', { query: '?url', import: 'default', eager: true })).map(([p, url]) => [p.slice(p.lastIndexOf('/') + 1, -5), url]));
 export const props = new Map<string, Model>(), INFO = info as unknown as Record<string, { w: number; d: number; solid: boolean; ladders: Rung[] }>;
 export async function loadScenery() { await Promise.all(Object.entries(FILES).map(async ([n, url]) => { try { props.set(n, await readHero(await bytes(url))); } catch (e) { console.warn(`Scenery ${n} could not be loaded`, e); } })); }
+/** Work out what each thing is like to bump into, one at a time while nothing else happens, so walking in for the first time is quick. */
+export function warm() { const todo = [...props].filter(([n]) => !SOFT.has(n) && !POSTS[n] && n !== 'fence'), next = () => { const q = todo.pop(); if (!q) return; asset(q[0], q[1], INFO[q[0]].ladders); setTimeout(next, 30); }; setTimeout(next, 200); }
 
 /** What you see when you look at something. */
 export const ABOUT: Record<string, [string, string]> = {

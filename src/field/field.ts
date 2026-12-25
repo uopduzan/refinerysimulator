@@ -125,7 +125,8 @@ export class Field {
     const out: Station[] = [], b = this.body; for (const m of w.machines) if (m.built >= 1) for (const kind of ['furnace', 'pump'] as const) {
       if (!(kind === 'furnace' ? FIRED : PUMPED).includes(m.type)) continue; const s = w.size(unit(m.type), m.rot), [hw, hd, bx, bz, by, sz] = kind === 'pump' ? [1.65, 0.85, -1, 0.68, 1.36, 1.24] : [1.05, 0.7, -0.25, 0.14, 1.28, 0.74]; let hit: Station | null = null;
       for (const inset of [-1.05, 1.35]) for (const [ox, oz] of [[0, 1], [1, 0], [-1, 0], [0, -1]]) { const len = (ox ? s.h : s.w) * TILE, t = Math.atan2(ox, oz), c = Math.round(Math.cos(t)), k = Math.round(Math.sin(t)); for (let u = hw + 0.4; u < len - hw && !hit; u += 0.8) {
-        const X = m.x * TILE + (ox ? (ox > 0 ? s.w * TILE + inset : -inset) : u), Z = m.y * TILE + (oz ? (oz > 0 ? s.h * TILE + inset : -inset) : u), to = (x: number, z: number): [number, number] => [X + x * c + z * k, Z - x * k + z * c], tx = Math.floor(X / TILE), ty = Math.floor(Z / TILE); if (out.some(q => Math.hypot(q.item.x - X, q.item.z - Z) < 4.5) || (inset > 0 && inside(tx, ty) && this.layout!.roads[tileAt(tx, ty)])) continue;
+        const X = m.x * TILE + (ox ? (ox > 0 ? s.w * TILE + inset : -inset) : u), Z = m.y * TILE + (oz ? (oz > 0 ? s.h * TILE + inset : -inset) : u), to = (x: number, z: number): [number, number] => [X + x * c + z * k, Z - x * k + z * c], tx = Math.floor(X / TILE), ty = Math.floor(Z / TILE); if (out.some(q => Math.hypot(q.item.x - X, q.item.z - Z) < 4.5) || (Math.abs(X - m.x * TILE - 2.2) < hw + 2 && Math.abs(Z - (m.y + w.size(unit(m.type), m.rot).h) * TILE - 0.4) < 3.5) || // Not behind the sign.
+           (inset > 0 && inside(tx, ty) && this.layout!.roads[tileAt(tx, ty)])) continue;
         let ok = b.open(this.site, ...to(bx, sz)); for (let i = -hw; ok && i <= hw + 0.01; i += hw / 2) for (const q of [-hd, 0, hd]) if (!b.open(this.site, ...to(i, q))) { ok = false; break; } if (!ok) continue; const [ax, az] = to(bx, bz), [px, pz] = to(bx, sz); hit = { kind, machine: m.id, item: { name: kind === 'pump' ? 'pumpset' : 'burnerpanel', x: X, z: Z, turn: t }, at: new THREE.Vector3(ax, by, az), x: px, z: pz, yaw: t };
       } } if (hit) out.push(hit);
     } return out;
@@ -133,7 +134,8 @@ export class Field {
   /** Places where the crew spends part of the day: checking a panel, or talking outside the control room. */
   private posts(): Post[] {
     const o: Post[] = [], c = this.layout!.items.find(i => i.name === 'control') ?? this.layout!.items.find(i => i.name === 'office'); if (c) { const co = Math.cos(c.turn), si = Math.sin(c.turn), to = (x: number, z: number) => ({ x: c.x + x * co + z * si, z: c.z - x * si + z * co }), a = to(-3, 7.2), b = to(-1.75, 7.5), h = new THREE.Vector3(0, 1.62, 0); if (this.body.open(this.site, a.x, a.z) && this.body.open(this.site, b.x, b.z)) { const y = Math.atan2(-(b.x - a.x), -(b.z - a.z)); o.push({ ...a, yaw: y, clip: 'talk', at: h.clone().add(new THREE.Vector3(b.x, 0, b.z)) }, { ...b, yaw: y + Math.PI, clip: 'talk', at: h.clone().add(new THREE.Vector3(a.x, 0, a.z)) }); } }
-    this.stations.forEach((q, i) => { if (i % 3 === 0) o.push({ x: q.x, z: q.z, yaw: q.yaw, clip: i % 2 ? 'panel' : 'inspect', at: q.at }); }); return o;
+    // Beside the panel, so there is always room to work at it.
+    this.stations.forEach((q, i) => { if (i % 3) return; for (const s of [1.5, -1.5]) { const x = q.x + Math.cos(q.yaw) * s + Math.sin(q.yaw) * 0.4, z = q.z - Math.sin(q.yaw) * s + Math.cos(q.yaw) * 0.4; if (this.body.open(this.site, x, z)) { o.push({ x, z, yaw: Math.atan2(-(q.at.x - x), -(q.at.z - z)), clip: 'inspect', at: q.at }); return; } } }); return o;
   }
   private stands = new Map<string, Post[]>();
   /** Where people stand for a job: the first does the work, the second helps or watches. */
@@ -249,7 +251,9 @@ export class Field {
   get spraying() { return Math.max(this.jet.power, this.jet2.power * 0.5); }
   /** How loud the closest fire is, 0 to 1. */
   get roaring() { return Math.max(0, ...this.hot.map(p => 1 - Math.hypot(p.x - this.body.x, p.z - this.body.z) / 70)); }
-  /** Forks up or down: 1, 0, or -1. */ lever = 0; private task?: Post; private face = 0; private pace = 0; private airborne = 0; private rise = 0; private feet = [0, 0]; private call = 0;
+  /** Forks up or down: 1, 0, or -1. */ lever = 0; private task?: Post; private shoulder = { x: 0.55, y: 0.25, goal: 0.55 };
+  /** How far back the camera can go before something is in the way. */
+  private room(o: THREE.Vector3, dir: THREE.Vector3, far: number) { const b = this.body, s = this.site; let d = 0; if (b.blocked(s, o.x, o.y, o.z)) return 0; while (d < far && !b.blocked(s, o.x - dir.x * (d + 0.3), o.y - dir.y * (d + 0.3), o.z - dir.z * (d + 0.3))) d += 0.1; return d; } private face = 0; private pace = 0; private airborne = 0; private rise = 0; private feet = [0, 0]; private call = 0;
   /** What the player is looking at, within reach of a shout. */
   aim(): Machine | Link | null {
     const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(0, 0), this.cam); r.near = this.third ? this.camDist + 0.3 : 0.1; r.far = 70; const hit = r.intersectObjects([...this.mviews.map(v => v.touch), ...this.lviews.map(v => v.mesh)], false)[0]; return hit ? hit.object.userData.pick : null;
@@ -258,7 +262,7 @@ export class Field {
   private animate(dt: number, dir: THREE.Vector3, ox: number, oz: number) {
     const b = this.body, m = this.man, dx = b.x - ox, dz = b.z - oz, v = dt > 0 ? Math.hypot(dx, dz) / dt : 0; this.pace += (Math.min(12, v) - this.pace) * Math.min(1, dt * 14); this.airborne = b.onGround || b.climbing ? 0 : this.airborne + dt; let goal = this.face, back = false; const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
     if (this.task) goal = this.task.yaw; else if (b.climbing) goal = Math.atan2(-b.climbing.nx, -b.climbing.nz); else if (v > 0.4) { const h = Math.atan2(-dx, -dz), r = wrap(h - b.yaw); back = Math.abs(r) > 1.9; goal = back ? h + Math.PI : h; } else if (this.jet.item) goal = b.yaw; else if (Math.abs(wrap(b.yaw - this.face)) > (this.third ? 1.1 : 0.5)) goal = b.yaw; this.face += wrap(goal - this.face) * Math.min(1, dt * (b.climbing ? 20 : 10));
-    const c = Math.cos(this.face), s = Math.sin(this.face), set = this.third ? 0 : 0.13, x = b.x + s * set, z = b.z + c * set; m.rig.show(0); m.root.visible = true; m.place(x, b.climbing ? b.y : this.rise, z, this.face); m.rig.by.head.scale.setScalar(this.third ? 1 : 0.001);
+    const c = Math.cos(this.face), s = Math.sin(this.face), set = this.third ? 0 : 0.13, x = b.x + s * set, z = b.z + c * set; m.rig.show(0); m.root.visible = true; m.place(x, b.climbing ? b.y : this.rise, z, this.face); m.rig.by.head.scale.setScalar(this.third ? 1 : 0.001); if (this.third && this.camDist < 0.9) m.rig.show(-1);
     const floor = (lx: number, lz: number) => { const k = lx < 0 ? 0 : 1, y = b.floor(this.site, b.y, x + lx * c + lz * s, z - lx * s + lz * c) - this.rise, f = Math.abs(y) < 0.5 ? y : 0; return (this.feet[k] += (f - this.feet[k]) * 0.3); };
     const clip: Clip = this.task ? this.task.clip : b.climbing ? 'climb' : this.airborne > 0.14 ? 'fall' : this.jet.item ? 'monitor' : 'gait', ahead = this.cam.position.clone().addScaledVector(dir, 30);
     m.step(dt, clip, { v: this.pace * (back ? -1 : 1), climb: b.climbing ? b.y - b.climbing.y0 : 0, at: this.task?.at ?? (this.jet.item ? new THREE.Vector3(x - s * 0.52, 1.18, z - c * 0.52) : undefined), done: this.effort, look: this.third && !this.task && !b.climbing ? ahead : null, turn: b.pitch, floor: b.onGround && !b.climbing ? floor : undefined });
@@ -272,8 +276,16 @@ export class Field {
     // Camera: at the eyes, or behind the right shoulder.
     if (b.climbing || Math.abs(b.y - this.rise) > 1.2) this.rise = b.y; else this.rise += (b.y - this.rise) * Math.min(1, dt * (b.onGround ? 13 : 60)); const eye = new THREE.Vector3(b.x, this.rise + 1.68, b.z), dir = new THREE.Vector3(-Math.sin(b.yaw) * Math.cos(b.pitch), Math.sin(b.pitch), -Math.cos(b.yaw) * Math.cos(b.pitch)), asp = innerWidth / innerHeight; if (this.cam.aspect !== asp) { this.cam.aspect = asp; this.cam.updateProjectionMatrix(); }
     if (this.driving && !this.third) { const h = car.spec.hip, s = Math.sin(car.yaw), c = Math.cos(car.yaw), f = h[0] + 0.05, r = h[2]; this.cam.position.set(car.x - s * f + c * r, h[1] + 0.73, car.z - c * f - s * r); }
-    else if (this.driving) { const o = new THREE.Vector3(b.x, 1.5 + car.spec.cam * 0.11, b.z), far = car.spec.cam; let d = 0; while (d < far && !b.blocked(this.site, o.x - dir.x * (d + 0.4), o.y - dir.y * (d + 0.4), o.z - dir.z * (d + 0.4))) d += 0.3; d = Math.max(3.5, d); this.camDist += (d - this.camDist) * (d < this.camDist ? 1 : Math.min(1, dt * 4)); this.cam.position.copy(o).addScaledVector(dir, -this.camDist); }
-    else if (this.third) { const side = new THREE.Vector3(Math.cos(b.yaw), 0, -Math.sin(b.yaw)), o = eye.clone().addScaledVector(side, 0.55).add(new THREE.Vector3(0, 0.25, 0)); let d = 0; while (d < 4.6 && !b.blocked(this.site, o.x - dir.x * (d + 0.3), o.y - dir.y * (d + 0.3), o.z - dir.z * (d + 0.3))) d += 0.2; this.camDist += (d - this.camDist) * (d < this.camDist ? 1 : Math.min(1, dt * 6)); this.cam.position.copy(o).addScaledVector(dir, -this.camDist); }
+    else if (this.driving) {
+      // Behind the vehicle. Next to a building or a rack, look from higher up.
+      const far = car.spec.cam, low = 1.5 + far * 0.17, room = (h: number) => this.room(new THREE.Vector3(b.x, h, b.z), dir, far); let h = low, d = room(h); for (const up of [2.5, 5]) if (d < far * 0.8) { const e = room(low + up); if (e > d + 1) { d = e; h = low + up; } } this.shoulder.y += (h - this.shoulder.y) * Math.min(1, dt * 3); d = Math.max(1.5, room(this.shoulder.y)); this.camDist += (d - this.camDist) * (d < this.camDist ? 1 : Math.min(1, dt * 4)); this.cam.position.set(b.x, this.shoulder.y, b.z).addScaledVector(dir, -this.camDist);
+    }
+    else if (this.third) {
+      // Over the right shoulder. Next to a wall or a pipe, over the left one or from higher up, whichever leaves more room.
+      const r = new THREE.Vector3(Math.cos(b.yaw), 0, -Math.sin(b.yaw)), from = (x: number, y: number) => { const o = eye.clone().addScaledVector(r, x); o.y += y; return o; }, room = (x: number, y: number) => this.room(from(x, y), dir, 4.6);
+      let bx = 0.55, by = 0.25, bd = room(bx, by); if (bd < 2.6) for (const [x, y] of [[-0.55, 0.25], [0, 0.9]]) { const d = room(x, y) - (this.shoulder.goal === x ? 0 : 0.7); if (d > bd) { bd = d; bx = x; by = y; } } this.shoulder.goal = bx; this.shoulder.x += (bx - this.shoulder.x) * Math.min(1, dt * 7); this.shoulder.y += (by - Math.min(1, this.shoulder.y)) * Math.min(1, dt * 7); this.shoulder.y = Math.min(1, this.shoulder.y);
+      const d = Math.max(0.2, room(this.shoulder.x, this.shoulder.y)); this.camDist += (d - this.camDist) * (d < this.camDist ? 1 : Math.min(1, dt * 6)); this.cam.position.copy(from(this.shoulder.x, this.shoulder.y)).addScaledVector(dir, -this.camDist);
+    }
     else this.cam.position.copy(eye).add(new THREE.Vector3(0, Math.sin(this.man.anim.phase * Math.PI * 4) * 0.02 * Math.min(1, b.speed / 4), 0));
     if (!this.driving) this.animate(dt, dir, ox, oz);
     this.cam.lookAt(this.cam.position.clone().add(dir)); this.cam.updateMatrixWorld(); this.sky.position.copy(this.cam.position);

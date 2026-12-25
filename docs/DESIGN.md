@@ -115,8 +115,9 @@ Each end drops to a nozzle with a block valve.
 | Watch drones print a new unit | Built |
 | Find and clamp a leak | Built |
 | Free a stuck valve | Built |
-| Light a furnace after building it or after a trip | Next |
-| Switch to the spare pump when one fails | Next |
+| Light a furnace after it trips | Built |
+| Restart a feed pump | Built |
+| Put out a fire with the fire engine or a water cannon | Built |
 | Open a bypass so a unit can be repaired while running | Later |
 
 **Rules for on-site jobs**
@@ -250,7 +251,8 @@ Each one ends with something you can try, and a decision to continue or change c
 1. **Blueprint prototype. Built.** Kept unchanged in `prototypes/blueprint-v1`.
 2. **Walkable prototype. Built.** The same plant in first or third person.
    *Done when:* you have walked it and we agree the two views belong together.
-3. **A reason to walk. First version built.** Construction, leaks, stuck valves, and sound.
+3. **A reason to walk. First version built.** Construction, five kinds of jobs, a crew you can meet,
+   vehicles to drive, and sound. See [PEOPLE.md](PEOPLE.md).
    *Done when:* you go down to the site because you want to.
 4. **Engine test.** One crude unit in Unreal, on your PC, next to this version.
    *Done when:* it meets the marks in [UNREAL-TEST.md](UNREAL-TEST.md).
@@ -273,4 +275,4 @@ Each one ends with something you can try, and a decision to continue or change c
 | Lab samples | Automatic |
 | Space between the units | Filled automatically with roads, buildings, tanks, and vehicles. See [SITE.md](SITE.md) |
 | Support buildings | Open. Free scenery for now. They could become things players build |
-| What walking is for | Leaks, valves, furnaces, pumps, and watching construction. See section 4 |
+| What walking is for | Leaks, valves, furnaces, pumps, fires, and watching construction. See section 4 |

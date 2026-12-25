@@ -57,7 +57,7 @@ interface Lorry { w: Walker; v: Vehicle; yaw: number }
 
 export class Traffic {
   group = new THREE.Group(); movers: Solid[] = []; mine = [new Car('pickup'), new Car('fireengine'), new Car('forklift')]; /** The one being driven, or the last one. */ car = this.mine[0]; fleet: Lorry[] = []; crew: Folk[] = []; /** Water from the crew's fire engine. */ hose: { from: THREE.Vector3; dir: THREE.Vector3 } | null = null;
-  private layout?: Layout; private parked = new Set<Car>(); private own = new Map<Car, Vehicle>(); private beam = new THREE.SpotLight('#fff1d0', 0, 60, 0.55, 0.6, 1.2); private posts: Post[] = []; private clock = 0;
+  private layout?: Layout; private parked = new Set<Car>(); private own = new Map<Car, Vehicle>(); private beam = new THREE.SpotLight('#fff1d0', 0, 60, 0.55, 0.6, 1.2); private clock = 0;
   constructor() { this.group.add(this.beam, this.beam.target); }
   private roads(l: Layout) { const o: [number, number][] = []; for (let y = l.y0; y < l.y1; y++) for (let x = l.x0; x < l.x1; x++) if (l.roads[at(x, y)]) o.push([x, y]); return o; }
   lay(l: Layout, b: Body, site: Site, posts: Post[] = []) {
@@ -67,8 +67,9 @@ export class Traffic {
       for (let i = 0; i < 14; i++) { const w = new Walker(1.2 + rnd(i, 3) * 0.3, i % 2 ? 3.35 : -3.35, i * 17 + 200, 0.6), p = person(i); this.group.add(p.root); put(w, 100 + i); this.crew.push({ w, p, v: 0, mode: 'walk', path: [], leg: 0, x: w.x, z: w.z, yaw: 0, hail: 0, rest: 0, role: ROLES[i % ROLES.length] }); }
       for (const [c, paint] of [[this.mine[0], '#ffb000'], [this.mine[1], '#a11c14'], [this.mine[2], '#e2a012']] as const) if (rigs.has(c.kind)) { const v = new Vehicle(c.kind, paint); this.own.set(c, v); this.group.add(v.root); }
     } else { this.fleet.forEach((f, i) => { if (!l.roads[at(f.w.tx, f.w.ty)]) put(f.w, i); f.w.goal = null; }); this.crew.forEach((c, i) => { if (!l.roads[at(c.w.tx, c.w.ty)]) put(c.w, 100 + i); }); }
-    // Every third person has a place to be. The others walk their rounds.
-    this.posts = posts; const spare = [...posts]; this.crew.forEach((c, i) => { if (i % 5 < 2 && c.mode !== 'go' && c.mode !== 'work') { c.post = spare.shift(); if (c.post) { c.mode = 'post'; Object.assign(c, { x: c.post.x, z: c.post.z, yaw: c.post.yaw }); } else c.mode = 'walk'; } });
+    // Two in five people have a place to be. The others walk their rounds. Whoever is standing at a post that still exists stays there.
+    const same = (p: Post, q?: Post) => !!q && Math.hypot(p.x - q.x, p.z - q.z) < 0.5, spare = posts.filter(p => !this.crew.some(c => c.mode === 'post' && same(p, c.post)));
+    this.crew.forEach((c, i) => { if (i % 5 > 1 || c.mode === 'go' || c.mode === 'work' || (c.mode === 'post' && posts.some(p => same(p, c.post)))) return; c.post = spare.shift(); if (c.post) { c.mode = 'post'; Object.assign(c, { x: c.post.x, z: c.post.z, yaw: c.post.yaw }); } else c.mode = 'walk'; });
     for (const c of this.parked) if (!c.clear(b, site, c.x, c.z, c.yaw)) this.parked.delete(c);
   }
   /** Leave your vehicles on the road, the pickup closest. */

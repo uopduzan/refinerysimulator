@@ -4,6 +4,7 @@ Writes assets/build-rigs/<name>.glb. Each vertex carries its bones; the skeleton
 import os, sys, time
 from concurrent.futures import ProcessPoolExecutor
 import multiprocessing
+for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"): os.environ.setdefault(k, "1")  # One thread per model is about five times faster than letting them compete.
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import numpy as np
 import kit

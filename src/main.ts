@@ -1,7 +1,7 @@
 import './ui/style.css';
 import { Field } from './field/field';
 import { loadHeroes } from './render/hero';
-import { loadScenery } from './field/scenery';
+import { loadScenery, warm } from './field/scenery';
 import { loadRigs } from './field/rig';
 import { Scene } from './render/scene';
 import { Governor, QUALITY } from './render/quality';
@@ -18,7 +18,7 @@ import { UI, gist, h } from './ui/ui';
 
 const KEY = 'refinery-sim-save', SECONDS_PER_DAY = 60;
 const store = { get: () => { try { return localStorage.getItem(KEY); } catch { return null; } }, set: (v: string) => { try { localStorage.setItem(KEY, v); } catch { /* storage may be unavailable */ } } };
-await Promise.all([loadHeroes(), loadScenery()]); await loadRigs();
+await Promise.all([loadHeroes(), loadScenery()]); await loadRigs(); warm();
 const canvas = document.getElementById('view') as HTMLCanvasElement, scene = new Scene(canvas);
 let world = new World(), sel: Machine | Link | null = null, tool: string | null = null, rot = 0, from: Port | null = null, speed = 0, last = 1, viewing = false;
 let dirty = false;
@@ -64,7 +64,7 @@ function walkFrame(dt: number, now: number) {
   f.frame(world, dt, ui.busy ? 0 : speed, inp, sel); { const run = world.machines.reduce((a, m) => Math.max(a, m.util / (1 + Math.hypot((m.x + 2) * TILE - f.body.x, (m.y + 2) * TILE - f.body.z) / 40)), 0); sound.mix(speed ? 0.15 + run * 0.85 : 0, Math.max(f.spraying * 0.7, job?.incident.kind === 'leak' ? Math.min(1, 9 / (job.dist + 4)) : 0), speed ? f.building : 0, f.roaring, f.driving ? 0.35 + Math.min(1, Math.abs(f.traffic.car.v) / 16) * 0.65 : 0); if (!f.driving && f.body.onGround && f.body.speed > 0.6) { const n = Math.floor(f.man.anim.phase * 2); if (n !== foot) { foot = n; sound.step(f.body.speed, f.body.y > 0.6); } } }
   if (job) {
     const a = job.turn, way = Math.abs(a) < 0.45 ? 'ahead' : Math.abs(a) > 2.4 ? 'behind you' : a > 0 ? 'to your left' : 'to your right', i = job.incident, J = JOBS[i.kind], burning = i.kind === 'fire', mine = f.driving && f.traffic.car.kind === 'fireengine'; let tip = job.near ? (work > 0.01 ? J.steps[Math.min(J.steps.length - 1, Math.floor(work * J.steps.length))] : J.hold) : job.dist < 25 && !burning ? J.find : `${Math.round(job.dist / 5) * 5} m, ${way}`;
-    if (burning) tip = f.spraying > 0.5 && (mine || f.usable()?.kind === 'release') ? 'Aim the water at the base of the flames' : mine ? (job.dist < 45 ? 'In range. Stop and press R for water' : `${tip}. Drive closer`) : `${tip}. Use the fire engine or a red water cannon`;
+    if (burning) tip = f.spraying > 0.5 && (mine || f.usable()?.kind === 'release') ? 'Aim the water at the base of the flames' : mine ? (job.dist < 55 ? 'In range. Stop and press R for water' : `${tip}. Drive closer`) : `${tip}. Use the fire engine or a red water cannon`;
     if (job.near || burning || now - uiAt > 160) ui.job([(i.drill ? 'Drill: ' : '') + world.describeIncident(i), h('small', {}, tip), job.near || burning ? h('div', { className: burning ? 'bar hot' : 'bar ok' }, h('i', { style: `width:${(burning ? i.heat! : work) * 100}%` })) : null].map(x => (typeof x === 'string' ? h('span', {}, x) : x)));
   } else ui.job(null);
   if (now - uiAt > 160) {
