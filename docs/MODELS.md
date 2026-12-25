@@ -38,19 +38,35 @@ Close is used when one tile covers more than 62 pixels, medium from 30 to 62, an
 | Triangles | Close | Medium | Far |
 |---|---|---|---|
 | Crude terminal | 59,539 | 28,952 | 11,316 |
-| Crude unit | 152,429 | 61,180 | 22,034 |
+| Crude unit | 153,229 | 61,610 | 22,182 |
 | Sales dock | 66,177 | 32,322 | 12,943 |
 | Tank | 24,925 | 10,961 | 3,860 |
 | Flare | 37,367 | 15,781 | 6,582 |
-| Reformer | 146,824 | 62,990 | 26,071 |
+| Reformer | 152,448 | 65,492 | 26,827 |
 | Blender | 84,212 | 36,408 | 15,931 |
-| Hydrotreater | 121,447 | 51,992 | 20,817 |
-| Hydrogen plant | 119,723 | 46,915 | 18,916 |
-| Sulfur plant | 82,177 | 31,048 | 13,483 |
-| Gas plant | 113,945 | 48,889 | 18,699 |
-| Vacuum unit | 111,175 | 44,511 | 17,828 |
+| Hydrotreater | 121,680 | 52,100 | 20,871 |
+| Hydrogen plant | 119,795 | 46,923 | 18,940 |
+| Sulfur plant | 82,207 | 31,064 | 13,507 |
+| Gas plant | 114,556 | 49,187 | 18,837 |
+| Vacuum unit | 112,197 | 45,077 | 18,016 |
 | Cat cracker | 167,084 | 70,831 | 31,788 |
-| Alkylation unit | 127,498 | 53,220 | 20,365 |
+| Alkylation unit | 127,972 | 53,464 | 20,503 |
+
+## Equipment between the units
+
+![All 31 pieces](images/equipment.jpg)
+
+A real refinery has far more on the ground than its named units. `assets/blender/scenery_kit/process.py` holds 31 extra pieces:
+desalter, separators, treaters, strippers, a coker, compressors, pump rows, boilers, power, air, nitrogen, and water. The player
+does not operate them. `src/field/equipment.ts` says what each one does, how much ground it needs, which units it belongs beside,
+how many look right in one plant, and which matter most, so the site planner can place them.
+
+- Build: `python assets/blender/scenery.py <names>`, then `npm run scenery -- <names>`.
+- Ground is a multiple of 8 m and the front faces south.
+- Lines that leave a piece go underground through a concrete sleeve, so it looks complete wherever it stands.
+- They use the same parts as the units (`column`, `vessel`, `pumpset`, and others in `units/gasplant.py`), so a fix there reaches both.
+- `assets/compress.mjs` also removes detail too small to see from them (1.2 cm close up), because many stand on the site at once.
+  After that they have 1,800 to 49,000 triangles close up and at most 3,500 far away. All 31 together are 3.7 MB.
 
 ## Adding a unit
 
@@ -58,7 +74,8 @@ Close is used when one tile covers more than 62 pixels, medium from 30 to 62, an
 - End each connection at the edge of the slab, 2.56 m up, in the middle of its tile. The game's pipes meet it there.
 - Keep tall equipment to the north and small equipment to the south, because the camera looks from the south.
 - Run the two commands above. The game picks up every file in `assets/models/` by itself.
-- Check it with `npm run build:viewer`, then `node tests/browser/viewer.mjs <folder> <type>`.
+- Check it with `npm run build:viewer`, then `node tests/browser/viewer.mjs <folder> <type>`. `viewer-fly.mjs` in the same folder checks the free camera (`desktop`, `phone`, or `all`).
+- The viewer shows the units and the equipment. Its page loads each model from `dist-viewer/models/` when it is chosen, so put the whole `dist-viewer` folder online, not only the page.
 
 ## Not checked
 

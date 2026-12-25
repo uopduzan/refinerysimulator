@@ -16,7 +16,7 @@ describe('site layout', () => {
   const w = tourPlant(), l = plan(w), busy = taken(w);
   it('fills the plant without covering units, pipes, or roads', () => {
     const used = new Set<number>(); for (const it of l.items) if (big.includes(it.name)) for (const k of cells(it)) { expect(busy.has(k), `${it.name} on a unit or pipe`).toBe(false); expect(l.roads[k], `${it.name} on a road`).toBe(0); expect(used.has(k), `${it.name} overlaps`).toBe(false); used.add(k); }
-    const names = new Set(l.items.map(i => i.name)); for (const n of big) expect(names, n).toContain(n); expect([...names].every(n => size(n)), 'every item has a model').toBe(true);
+    const names = new Set(l.items.map(i => i.name)); for (const n of big) expect(names, n).toContain(n); expect([...names].filter(n => !size(n) && !['car', 'pickup', 'forklift'].includes(n)), 'items without a model').toEqual([]);
   });
   it('gives nearly every unit a road to the gate', () => {
     const seen = new Set<number>(), todo = [at(HIGHWAY, 0)]; while (todo.length) { const k = todo.pop()!; if (seen.has(k)) continue; seen.add(k); const m = l.roads[k]; if (m & 1 && k >= GW) todo.push(k - GW); if (m & 2) todo.push(k + 1); if (m & 4 && k < GW * (GH - 1)) todo.push(k + GW); if (m & 8) todo.push(k - 1); }

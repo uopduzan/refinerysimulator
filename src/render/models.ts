@@ -5,7 +5,7 @@ import { unit } from '../sim/units';
 import { heroes } from './hero';
 
 export interface Core { r: number; h: number; x: number; y: number; z: number; lying?: boolean; hot: string; cool: string }
-export interface Model { geo: THREE.BufferGeometry; cores: Core[]; stacks: [number, number, number][]; lamps: [number, number, number][]; top: number; flare?: [number, number, number]; /** Detail levels, finest first, on units made in Blender. */ lods?: THREE.BufferGeometry[] }
+export interface Model { geo: THREE.BufferGeometry; cores: Core[]; stacks: [number, number, number][]; lamps: [number, number, number][]; top: number; flare?: [number, number, number]; /** Detail levels, finest first, on units made in Blender. */ lods?: THREE.BufferGeometry[]; /** Skeleton of a person or vehicle: name, parent, and place in tiles. */ bones?: [string, number, [number, number, number]][] }
 
 export const C = { steel: '#b9b6ad', white: '#dcd8cc', dark: '#5b5a57', rail: '#e3b21c', rust: '#8a5236', concrete: '#8d8a82', brick: '#9a5a3f', green: '#5f7f63', blue: '#4f7590', red: '#a8412f', black: '#2f2e2d' };
 export class Kit {

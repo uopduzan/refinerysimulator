@@ -288,9 +288,11 @@ class Kit:
         if self.lod == 2 and r < .3: return p + o * l
         self.cyl(p - o * .2, p + o * l, r, color, CLAD, caps=False); self.flange(p + o * l, o, r, blind=blind); return p + o * l
 
-    def manway(self, p, out, r=.42):
+    def manway(self, p, out, r=.42, color='steel'):
         """Bolted access door with its swing davit."""
-        p = np.asarray(p, float); o = unit(np.asarray(out, float)); self.nozzle(p, o, r, .5, blind=True, color='steel')
+        p = np.asarray(p, float); o = unit(np.asarray(out, float))
+        if color == 'steel': self.nozzle(p, o, r, .5, blind=True, color=color)
+        elif self.lod < 2 or r >= .3: self.lathe([(r, 0), (r, .16), (r, .34), (r, .5)], p, o, color); self.flange(p + o * .5, o, r, color, PAINT, blind=True)
         if self.lod: return
         s = V(-o[1], o[0], 0); q = p + o * .5 + s * (r * 1.75); self.tube([q - V(0, 0, .3), q + V(0, 0, r * 2.2), q + V(0, 0, r * 2.2) - s * r * 1.75 + o * .1, p + o * .62 + V(0, 0, r)], .035, 'dark', seg=4); self.torus(p + o * .72, s, .13, .018, 'dark', seg=10, side=4)
 

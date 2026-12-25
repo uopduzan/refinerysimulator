@@ -24,6 +24,8 @@ export interface Disaster {
   crew: number;
   /** A player is spraying it right now. */
   hose: boolean;
+  /** Practice: a real flame to spray at, but it costs nothing and harms nothing. */
+  drill?: boolean;
 }
 /** Something that just blew up. The views play it once. */
 export interface Blast { id: number; kind: 'unit' | 'boilover' | 'flash'; machine: number; link: number; cell: number; t: number }
@@ -38,6 +40,7 @@ const GROW = 0.9, HOSE = 5, CREW = 2.6, BOOM_AT = 0.55, BOOM_DAYS = 0.7, STORE =
 export const burning = (w: World, m: Machine) => w.disasters.find(d => d.machine === m.id);
 /** Units that are on fire, damaged, or being repaired do not run. */
 export const down = (w: World, m: Machine) => m.damage > 0 || !!burning(w, m);
+const real = (w: World) => w.disasters.some(d => !d.drill);
 export const repairCost = (m: Machine) => Math.max(20, Math.round((unit(m.type).cost * 0.45 * m.damage) / 10) * 10);
 export const repairDays = (m: Machine) => buildDays(m.type) * 0.5;
 
@@ -77,12 +80,19 @@ export function ignite(w: World, m: Machine, kind: DisasterKind = m.type === 'ta
 export function rupture(w: World, l: Link, cell = Math.floor(l.path.length / 2), kind: DisasterKind = props(l.sample).h2s > 0.02 ? 'gas' : 'jet'): Disaster | null {
   if (w.disasters.some(d => d.link === l.id)) return null; w.incidents = w.incidents.filter(i => i.link !== l.id); return begin(w, { kind, machine: 0, link: l.id, cell });
 }
+/** Practice for whoever fights fires: a small flame on the longest pipe. */
+export function drillFire(w: World): Disaster | string {
+  if (w.drilling) return 'Finish the drill that is running first';
+  const l = w.links.filter(l => l.path.length >= 4 && !w.incidents.some(i => i.link === l.id) && !w.disasters.some(d => d.link === l.id)).sort((a, b) => b.path.length - a.path.length)[0]; if (!l) return 'Build a unit with some pipes first';
+  const d: Disaster = { id: w.nextId++, kind: 'jet', machine: 0, link: l.id, cell: Math.floor(l.path.length / 2), heat: 0.5, boom: 0, blown: false, since: w.day, crew: 0, hose: false, drill: true }; w.disasters.push(d); w.say(`Drill: ${describeDisaster(w, d)}.`); return d;
+}
 function begin(w: World, at: Pick<Disaster, 'kind' | 'machine' | 'link' | 'cell'>): Disaster {
-  const d: Disaster = { ...at, id: w.nextId++, heat: 0.25, boom: 0, blown: false, since: w.day, crew: 0, hose: false }; w.disasters.push(d); w.surge = Math.max(w.surge, d.kind === 'jet' ? 0.5 : 1);
+  const d: Disaster = { ...at, id: w.nextId++, heat: 0.25, boom: 0, blown: false, since: w.day, crew: 0, hose: false }; w.disasters.push(d); if (d.machine) w.incidents = w.incidents.filter(i => i.machine !== d.machine); w.surge = Math.max(w.surge, d.kind === 'jet' ? 0.5 : 1);
   w.say(`${describeDisaster(w, d)}! ${d.kind === 'gas' ? 'Knock the cloud down with water' : 'Put it out'} before it ${d.kind === 'jet' ? 'spreads' : 'explodes'}.`, 'warn'); return d;
 }
 export function sendFireCrew(w: World, id: number): true | string {
   const d = w.disasters.find(d => d.id === id); if (!d) return 'It is already out'; if (d.crew) return 'A fire crew is already on the way';
+  if (d.drill) { d.crew = w.day + FIRE_CREW_DAYS; return true; }
   if (w.cash < FIRE_CREW_COST) return `Not enough cash: a fire crew costs $${FIRE_CREW_COST}k`; w.book('opex', -FIRE_CREW_COST); d.crew = w.day + FIRE_CREW_DAYS; return true;
 }
 export function repair(w: World, m: Machine): true | string {
@@ -118,12 +128,12 @@ export function stepDisasters(w: World) {
   }
   for (const m of w.machines) {
     if (m.mend > 0) { m.mend = Math.min(1, m.mend + DT / repairDays(m)); if (m.mend >= 1) { m.mend = m.damage = m.strain = 0; w.say(`${unit(m.type).name} is repaired and starting up.`, 'good'); } }
-    else if (m.strain > 0 && !strainOn(m) && !w.disasters.length) m.strain = Math.max(0, m.strain - DT * 0.5);
+    else if (m.strain > 0 && !strainOn(m) && !real(w)) m.strain = Math.max(0, m.strain - DT * 0.5);
   }
   for (const d of w.disasters.slice()) stepOne(w, d);
 }
 function leakAges(w: World, i: Incident) {
-  if (i.kind !== 'leak' || i.crew) return; const l = w.links.find(l => l.id === i.link); if (!l) return;
+  if (i.kind !== 'leak' || i.crew || i.drill) return; const l = w.links.find(l => l.id === i.link); if (!l) return;
   // An idle pipe has nothing to burn, so its clock stands still.
   if (l.flow < 0.3) { i.since += DT; return; } const age = w.day - i.since;
   if (age >= LEAK_WARN && !i.warned) { i.warned = true; w.say(`Vapor is building up around the leak on the ${lineName(w, l)}. It could ignite.`, 'warn'); }
@@ -132,7 +142,7 @@ function leakAges(w: World, i: Incident) {
 function stepOne(w: World, d: Disaster) {
   const m = d.machine ? w.byId(d.machine) : null, l = d.link ? w.links.find(l => l.id === d.link) : null; if (!m && !l) { w.disasters = w.disasters.filter(x => x !== d); return; }
   const wet = (d.hose ? HOSE : 0) + (d.crew && w.day >= d.crew ? CREW : 0);
-  let limit = d.blown ? 0.8 : 1; if (l) limit = l.flow > 0.3 ? 1 : 0.35; if (d.kind === 'tank' && vol(m!.ins[0].m) < 1) limit = 0;
+  let limit = d.blown ? 0.8 : 1; if (d.drill) limit = 0.8; else if (l) limit = l.flow > 0.3 ? 1 : 0.35; if (d.kind === 'tank' && vol(m!.ins[0].m) < 1) limit = 0;
   d.heat += (wet ? -wet * 0.8 : d.heat < limit ? GROW : -GROW) * DT; if (!wet && d.heat > limit - GROW * DT * 2 && d.heat < limit + GROW * DT * 2 && limit) d.heat = limit;
   if (d.kind === 'gas') w.book('fines', -GAS_FINE * d.heat * DT);
   if (m) {
@@ -141,7 +151,7 @@ function stepOne(w: World, d: Disaster) {
     if (d.kind !== 'gas') for (const o of w.machines) if (o !== m) { const g = gap(w, m, o); if (g < REACH) stress(w, o, 0.7 * d.heat * (1 - g / REACH) * DT); }
   }
   // Pressure builds while the fire is large, and falls as water cools it.
-  const canBlow = !d.blown && !(d.kind === 'tank' && vol(m!.ins[0].m) < 12);
+  const canBlow = !d.blown && !d.drill && !(d.kind === 'tank' && vol(m!.ins[0].m) < 12);
   const was = d.boom; d.boom = canBlow && d.heat > BOOM_AT && !wet ? d.boom + DT / BOOM_DAYS : Math.max(0, d.boom - DT * 2);
   if (d.boom > 0.5 && was <= 0.5) w.say(m ? `${describeDisaster(w, d)}: it is about to explode!` : `${describeDisaster(w, d)}: it is about to spread!`, 'warn');
   if (d.boom >= 1) {
@@ -149,7 +159,7 @@ function stepOne(w: World, d: Disaster) {
     else { const c = l!.path[Math.min(d.cell, l!.path.length - 1)], o = near(w, c.x + 0.5, c.y + 0.5); d.blown = true; d.boom = 0; if (d.kind === 'gas') { d.kind = 'jet'; w.blasts.push({ id: w.nextId++, kind: 'flash', machine: 0, link: l!.id, cell: d.cell, t: w.tick }); if (w.blasts.length > 6) w.blasts.shift(); } if (o && !burning(w, o) && o.damage <= 0) ignite(w, o); }
   }
   if (d.heat <= 0) {
-    w.disasters = w.disasters.filter(x => x !== d); if (m && d.kind === 'gas') m.damage = Math.max(m.damage, 0.15);
+    w.disasters = w.disasters.filter(x => x !== d); if (d.drill) { w.say('Fire out. That ends the drill.', 'good'); return; } if (m && d.kind === 'gas') m.damage = Math.max(m.damage, 0.15);
     w.say(m ? `${unit(m.type).name}: ${d.kind === 'gas' ? 'the gas cloud is gone' : 'the fire is out'}. It needs repairs before it can run.` : `${d.kind === 'gas' ? 'Gas release' : 'Jet fire'} stopped and the pipe is sealed.`, 'good');
   }
 }

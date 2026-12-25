@@ -1,5 +1,5 @@
 import { CRUDES, PRODUCTS, SLOP_PRICE, productById } from './data';
-import { Blast, Disaster, down, downText, stepDisasters } from './disaster';
+import { Blast, Disaster, down, downText, rupture, stepDisasters } from './disaster';
 import { GOALS } from './goals';
 import { Material, add, draw, empty, mass, props, scaled, vol } from './material';
 import { Cell, Use, dirOf, masks, route } from './route';
@@ -18,8 +18,13 @@ export interface Machine {
   /** Stress toward failure, fire damage, and repair progress, each 0 to 1. */
   strain: number; damage: number; mend: number;
 }
-/** Something that needs a person: a leaking pipe, or a valve that stuck partly shut. */
-export interface Incident { id: number; kind: 'leak' | 'valve'; link: number; cell: number; since: number; cap: number; crew: number; warned?: boolean }
+/**
+ * Something that needs a person. On a pipe: a leak or a stuck valve. On a unit: burners that went out, or a feed pump that tripped.
+ * `link` is 0 for trouble on a unit. Fires are in disaster.ts. A drill costs nothing and changes nothing in the plant.
+ */
+export interface Incident { id: number; kind: 'leak' | 'valve' | 'furnace' | 'pump'; link: number; cell: number; since: number; cap: number; crew: number; machine?: number; warned?: boolean; drill?: boolean }
+/** Units with a fired heater, and units with a feed pump. */
+export const FIRED = ['cdu', 'vacuum', 'reformer', 'hydrotreater'], PUMPED = ['cdu', 'vacuum', 'reformer', 'hydrotreater', 'fcc', 'alky', 'gasplant'];
 export const CREW_COST = 60, CREW_DAYS = 0.5, LEAK_FINE = 40;
 export const buildDays = (type: string) => 0.2 + unit(type).cost / 1200;
 export interface Link { id: number; a: number; ap: number; b: number; bp: number; path: Cell[]; flow: number; sample: Material; overflow?: boolean }
@@ -126,6 +131,7 @@ export class World {
   /** 80% of a unit's cost comes back; pipes are refunded in full. */
   remove(m: Machine) {
     for (const l of this.links.filter(l => l.a === m.id || l.b === m.id)) this.unlink(l);
+    this.incidents = this.incidents.filter(i => i.machine !== m.id);
     this.machines = this.machines.filter(x => x !== m); this.disasters = this.disasters.filter(d => d.machine !== m.id); const back = unit(m.type).cost * (m.built < 1 ? 1 : 0.8) * (1 - m.damage * 0.6); this.cash += back; this.today.build = (this.today.build ?? 0) + back; this.version++;
   }
   uses(x: number, y: number): Use[] {
@@ -169,7 +175,7 @@ export class World {
     for (const m of this.machines) this.book('opex', -unit(m.type).fixed * DT);
     for (const p of PRODUCTS) this.sellRate[p.id] += ((this.tickSold[p.id] ?? 0) / DT - this.sellRate[p.id]) * DT * 2;
     this.rate += (this.tickOp / DT - this.rate) * DT * 6;
-    for (const i of this.incidents.slice()) { if (i.kind === 'leak') this.book('fines', -LEAK_FINE * DT); if (i.crew && this.day >= i.crew) this.fix(i.id, true); }
+    for (const i of this.incidents.slice()) { if (i.drill) { if (i.crew && this.day >= i.crew) this.fix(i.id, true); continue; } if (i.kind === 'leak') this.book('fines', -LEAK_FINE * DT); if (i.crew && this.day >= i.crew) this.fix(i.id, true); }
     if (this.tick % 25 === 0) { this.market(); if (this.hazards) this.trouble(); }
     if (this.tick % 50 === 0) { this.checkGoals(); this.watchJams(); }
     if (this.tick % TICKS_PER_DAY === 0) this.endDay();
@@ -180,17 +186,29 @@ export class World {
   }
   /** Now and then, a running pipe needs attention. */
   private trouble() {
-    if ((!this.sandbox && this.goal < 1) || this.incidents.length >= 2 || this.disasters.length || this.day - this.lastIncident < 1.2 || this.rand() > 0.03) return;
+    if ((!this.sandbox && this.goal < 1) || this.incidents.length >= 2 || this.disasters.some(d => !d.drill) || this.day - this.lastIncident < 1.2 || this.rand() > 0.03) return;
     const busy = this.links.filter(l => l.flow > 0.5 && l.path.length >= 4 && !this.disasters.some(d => d.link === l.id) && !this.incidents.some(i => i.link === l.id)); if (busy.length < 4) return;
-    this.strike(busy[Math.floor(this.rand() * busy.length)], this.rand() < 0.6 ? 'leak' : 'valve');
+    const r = this.rand(), kind = r < 0.36 ? 'leak' : r < 0.58 ? 'valve' : r < 0.8 ? 'furnace' : 'pump', units = this.machines.filter(m => m.built >= 1 && !down(this, m) && !this.incidents.some(i => i.machine === m.id) && m.util > 0.1 && (kind === 'furnace' ? FIRED : PUMPED).includes(m.type));
+    if ((kind === 'furnace' || kind === 'pump') && units.length) this.trip(units[Math.floor(this.rand() * units.length)], kind); else this.strike(busy[Math.floor(this.rand() * busy.length)], kind === 'valve' ? 'valve' : 'leak');
   }
   strike(l: Link, kind: Incident['kind']) {
     const cell = kind === 'valve' ? l.path.length - 1 : 1 + Math.floor(this.rand() * (l.path.length - 2)), i: Incident = { id: this.nextId++, kind, link: l.id, cell, since: this.day, cap: l.flow * 0.3, crew: 0 };
     this.incidents.push(i); this.lastIncident = this.day; this.say(`${this.describeIncident(i)}. Fix it on site for free, or send a crew.`, 'warn'); return i;
   }
-  describeIncident(i: Incident) { const l = this.links.find(l => l.id === i.link)!, a = this.byId(l.a), b = this.byId(l.b); return i.kind === 'leak' ? `Leak on the ${unit(a.type).outs[l.ap].name} line to the ${unit(b.type).name}` : `Stuck valve on the ${unit(a.type).outs[l.ap].name} line, at the ${unit(b.type).name}`; }
+  /** The burners or the feed pump of a unit stop. It limps along on a third of its feed. */
+  trip(m: Machine, kind: 'furnace' | 'pump') {
+    const i: Incident = { id: this.nextId++, kind, link: 0, cell: 0, machine: m.id, since: this.day, cap: Math.max(0.2, m.inFlow.reduce((a, b) => a + b, 0) * 0.33), crew: 0 };
+    this.incidents.push(i); this.lastIncident = this.day; this.say(`${this.describeIncident(i)}. ${kind === 'furnace' ? 'Relight it' : 'Restart it'} on site for free, or send a crew.`, 'warn'); return i;
+  }
+  get drilling() { return this.incidents.some(i => i.drill) || this.disasters.some(d => d.drill); }
+  /** Practice for the crew: nothing is damaged and nothing is lost. */
+  drill(kind: Incident['kind']): Incident | string {
+    if (this.drilling) return 'Finish the drill that is running first'; const m = this.machines.find(m => m.built >= 1 && (kind === 'furnace' ? FIRED : PUMPED).includes(m.type)), l = this.links.filter(l => l.path.length >= 4 && !this.incidents.some(i => i.link === l.id) && !this.disasters.some(d => d.link === l.id)).sort((a, b) => b.path.length - a.path.length)[0], before = this.lastIncident;
+    if ((kind === 'furnace' || kind === 'pump') ? !m : !l) return 'Build a unit with some pipes first'; const say = this.messages.length, seed = this.seed, i = kind === 'furnace' || kind === 'pump' ? this.trip(m!, kind) : this.strike(l, kind); this.messages.length = Math.min(this.messages.length, say); i.drill = true; this.seed = seed; this.lastIncident = before; this.say(`Drill: ${this.describeIncident(i)}.`); return i;
+  }
+  describeIncident(i: Incident) { if (i.machine) { const n = unit(this.byId(i.machine).type).name; return i.kind === 'furnace' ? `Burners are out on the ${n}` : `Feed pump tripped on the ${n}`; } const l = this.links.find(l => l.id === i.link)!, a = this.byId(l.a), b = this.byId(l.b); return i.kind === 'leak' ? `Leak on the ${unit(a.type).outs[l.ap].name} line to the ${unit(b.type).name}` : `Stuck valve on the ${unit(a.type).outs[l.ap].name} line, at the ${unit(b.type).name}`; }
   sendCrew(id: number) { const i = this.incidents.find(i => i.id === id); if (!i || i.crew) return false; if (this.cash < CREW_COST) return false; this.book('opex', -CREW_COST); i.crew = this.day + CREW_DAYS; return true; }
-  fix(id: number, crew = false) { const i = this.incidents.find(i => i.id === id); if (!i) return false; this.say(`${i.kind === 'leak' ? 'Leak sealed' : 'Valve freed'}${crew ? ' by the crew' : ''}.`, 'good'); this.incidents = this.incidents.filter(x => x !== i); return true; }
+  fix(id: number, crew = false) { const i = this.incidents.find(i => i.id === id); if (!i) return false; this.say(`${{ leak: 'Leak sealed', valve: 'Valve freed', furnace: 'Burners relit', pump: 'Pump running again' }[i.kind]}${crew ? ' by the crew' : ''}.`, 'good'); this.incidents = this.incidents.filter(x => x !== i); return true; }
   /** Follow a jam downstream to the unit that causes it. */
   jam(m: Machine): { at: Machine; text: string } | null {
     const seen = new Set<number>(); let cur = m;
@@ -224,7 +242,9 @@ export class World {
       this.stats.lostMass += (p.lost ?? 0) * s; if (def.perKb) this.book('opex', -def.perKb * taken * s);
     }
     m.util += (((def.ins.length ? taken : made) * s) / (def.cap * DT) - m.util) * ema;
-    if (who >= 0 && s < 0.9) {
+    const job = this.incidents.find(i => i.machine === m.id && !i.drill);
+    if (job) status('warn', job.kind === 'furnace' ? 'Burners are out. Relight them on site' : 'Feed pump stopped. Restart it on site');
+    else if (who >= 0 && s < 0.9) {
       const linked = this.links.some(l => l.a === m.id && l.ap === who), name = def.outs[who].name;
       if (!def.ins.length) status('ok', linked ? 'Supplying all your units can take' : 'Ready to connect');
       else if (m.util < 0.05) status('bad', linked ? `Stopped: ${name} is backed up` : `Stopped: ${name} has nowhere to go`, name);
@@ -234,8 +254,8 @@ export class World {
   }
   private flow() {
     const cap = PIPE_CAP * DT, moved = new Map<number, number>(), left = new Map(this.links.map(l => [l.id, cap])), leaks = new Set<number>();
-    for (const i of this.incidents) { if (i.kind === 'valve') left.set(i.link, i.cap * DT); else leaks.add(i.link); }
-    const ruined = new Set(this.machines.filter(m => down(this, m)).map(m => m.id)), torn = new Set(this.disasters.map(d => d.link));
+    for (const i of this.incidents) { if (i.drill) continue; if (i.kind === 'valve') left.set(i.link, i.cap * DT); else if (i.kind === 'leak') leaks.add(i.link); else { const ls = this.links.filter(l => l.b === i.machine); for (const l of ls) left.set(l.id, Math.min(left.get(l.id)!, (i.cap * DT) / ls.length)); } }
+    const ruined = new Set(this.machines.filter(m => down(this, m)).map(m => m.id)), torn = new Set(this.disasters.filter(d => !d.drill).map(d => d.link));
     const outN = this.machines.map(m => m.outFlow.map(() => 0)), inN = this.machines.map(m => m.inFlow.map(() => 0)), at = new Map(this.machines.map((m, i) => [m.id, i]));
     const pass = (links: Link[]) => {
       const fan = new Map<string, number>(), want: [Link, number][] = [], demand = new Map<string, number>();
@@ -301,7 +321,9 @@ export class World {
     const buf = (b: { cap: number; m: number[] }): Buf => ({ cap: b.cap, m: new Float64Array(b.m) });
     w.machines = machines.map((m: any) => { const x = { ...m, built: m.built ?? 1, strain: m.strain ?? 0, damage: m.damage ?? 0, mend: m.mend ?? 0, ins: m.ins.map(buf), outs: m.outs.map(buf) }; if (x.type === 'tank') x.outs[0] = x.ins[0]; return x; });
     w.links = links.map((l: any) => ({ ...l, sample: new Float64Array(l.sample) }));
-    for (const d of w.disasters) d.hose = false; return w;
+    for (const d of w.disasters) d.hose = false;
+    // Older saves kept pipe fires among the incidents.
+    for (const i of w.incidents.filter(i => (i.kind as string) === 'fire')) { w.incidents = w.incidents.filter(x => x !== i); const l = w.links.find(l => l.id === i.link); if (l && !i.drill) rupture(w, l, i.cell, 'jet'); } return w;
   }
 }
 export { scaled };

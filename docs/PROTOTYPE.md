@@ -28,8 +28,9 @@ to open the same controls as the blueprint. X-ray view works here too.
 ![Drones printing a crude unit](images/construction.png)
 
 **Trouble.** Starting after the first goal, a running pipe sometimes leaks or a valve sticks. A leak loses 10% of
-the line's flow and costs $40k a day in fines. A stuck valve cuts the line to under a third. Choose "Fix it on
-site" and hold E when you reach it, or send a crew for $60k, which takes half a day. A leak left for about a
+the line's flow and costs $40k a day in fines. A stuck valve cuts the line to under a third. Furnaces go out
+and feed pumps stop. Choose "Fix it on site" and hold E when you reach it, or send a crew for $60k, which takes
+half a day. [PEOPLE.md](PEOPLE.md) lists every job. The menu has drills to practice them. A leak left for about a
 day catches fire, and overworked units can burn and explode. See [DISASTERS.md](DISASTERS.md).
 
 ![A leaking line](images/leak.png)

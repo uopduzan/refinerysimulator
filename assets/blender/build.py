@@ -38,8 +38,8 @@ def bake_ao(m, samples, save=None):
 
 def weld(m):
     """Merge identical vertices so the index buffer does its job."""
-    key = np.c_[np.round(m['P'] * 1000), np.round(m['N'] * 60), np.round(m['UV'] * 100), m['COL'], m['SURF'] * 100].astype(np.int64); _, idx, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); f = inv.ravel()[m['F']]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
-    return {**{k: m[k][idx] for k in ('P', 'N', 'UV', 'COL', 'SURF')}, 'F': f}
+    extra = [k for k in ('JO', 'WE') if k in m]; key = np.c_[(np.round(m['P'] * 1000), np.round(m['N'] * 60), np.round(m['UV'] * 100), m['COL'], m['SURF'] * 100, *[m[k] for k in extra])].astype(np.int64); _, idx, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); f = inv.ravel()[m['F']]; f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])]
+    return {**{k: m[k][idx] for k in ('P', 'N', 'UV', 'COL', 'SURF', *extra)}, 'F': f}
 
 def linear(c):
     """glTF vertex colours are linear, not sRGB."""
@@ -58,6 +58,7 @@ def write_glb(path, lods, extras):
         swap = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1); p = swap(m['P']) / TILE; lo, hi = p.min(0), p.max(0); s = float((hi - lo).max()) / 65535; q = np.round((p - lo) / s).astype(np.uint16); n = swap(m['N']); n = np.round(n / np.maximum(np.linalg.norm(n, axis=1)[:, None], 1e-9) * 127).astype(np.int8)
         surf = np.stack([m['AO'] * 255, m['SURF'][:, 1] * 255, m['SURF'][:, 0]], 1).round().astype(np.uint8); uv = np.clip(m['UV'] / 128 * 65535, 0, 65535).round().astype(np.uint16)
         at = {'POSITION': put(pad(q), 5123, 'VEC3', 34962, 8, mm=True), 'NORMAL': put(pad(n), 5120, 'VEC3', 34962, 4, True), 'TEXCOORD_0': put(uv, 5123, 'VEC2', 34962, 4, True), 'COLOR_0': put(pad(linear(m['COL'])), 5121, 'VEC3', 34962, 4, True), '_SURF': put(pad(surf), 5121, 'VEC3', 34962, 4)}
+        if 'JO' in m: at['JOINTS_0'] = put(m['JO'].astype(np.uint8), 5121, 'VEC4', 34962, 4); at['WEIGHTS_0'] = put(m['WE'].astype(np.uint8), 5121, 'VEC4', 34962, 4, True)  # Models with moving parts (rigs.py).
         ix = put(m['F'].astype(np.uint32).ravel(), 5125, 'SCALAR', 34963); meshes.append({'name': f'lod{i}', 'primitives': [{'attributes': at, 'indices': ix, 'material': 0}]}); nodes.append({'name': f'lod{i}', 'mesh': i, 'translation': lo.tolist(), 'scale': [s] * 3})
     buf += b'\0' * (-len(buf) % 4); doc = {'asset': {'version': '2.0', 'generator': 'refinery-simulator'}, 'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'], 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes))), 'extras': extras}], 'nodes': nodes, 'meshes': meshes, 'materials': [{'name': 'refinery', 'pbrMetallicRoughness': {'metallicFactor': .3, 'roughnessFactor': .6}}], 'accessors': acc, 'bufferViews': views, 'buffers': [{'byteLength': len(buf)}]}
     j = json.dumps(doc, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); os.makedirs(os.path.dirname(path), exist_ok=True)

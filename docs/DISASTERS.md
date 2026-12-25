@@ -22,7 +22,12 @@ A large release also sends gas to the flare, which burns much higher for a while
 - **Yourself, free.** Choose "Fight it on site", walk to the red fire monitor, hold E, and aim with the mouse.
   Water falls, so aim a little high.
   The plant's own firewater monitors, from [SITE.md](SITE.md), put fires out too if one is in range.
-- **The fire crew, $150k.** An engine arrives in 0.12 days and sprays without you.
+- **With the fire engine, free.** Yours waits near the fire, on the road if one comes close. Drive within 55 m, press R for water, and
+  look around to aim.
+- **The fire crew, $150k.** The crew's engine drives there, arrives within 0.12 days, and sprays without you.
+
+**Practice.** "Fight a fire" in the menu lights a small flame on a real pipe. It costs nothing, damages nothing,
+and cannot spread or explode. All other fires come from the causes above.
 
 ![Spraying a burning unit from the fire monitor](images/fire-monitor.jpg)
 

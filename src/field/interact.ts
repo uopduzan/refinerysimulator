@@ -22,7 +22,7 @@ export class Wall {
 
 /** Water from a firewater monitor, aimed by whoever holds it. */
 export class Jet {
-  points: THREE.Points; item: Item | null = null; private m: THREE.ShaderMaterial; power = 0;
+  points: THREE.Points; /** The monitor someone is holding. */ item: Item | null = null; /** Where the water leaves, and which way. */ src: { from: THREE.Vector3; dir: THREE.Vector3 } | null = null; private m: THREE.ShaderMaterial; power = 0;
   constructor() {
     const n = 1500, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSeed', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, () => Math.random()), 3));
     this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...shared, uScale: { value: 1 }, uDir: { value: new THREE.Vector3() }, uPower: { value: 0 } },
@@ -31,7 +31,8 @@ export class Jet {
     this.points = new THREE.Points(g, this.m); this.points.frustumCulled = false; this.points.renderOrder = 6; this.points.visible = false;
   }
   frame(dt: number, dir: THREE.Vector3, scale: number) {
-    this.power += ((this.item ? 1 : 0) - this.power) * Math.min(1, dt * 3); this.points.visible = this.power > 0.03; if (this.item) { const d = dir.clone(); d.y = Math.max(-0.1, d.y + 0.22); d.normalize(); this.points.position.set(this.item.x + d.x * 0.8, 1.5, this.item.z + d.z * 0.8); this.m.uniforms.uDir.value.copy(d); } this.m.uniforms.uPower.value = this.power; this.m.uniforms.uScale.value = scale;
+    if (this.item) { const d = dir.clone(); d.y = Math.max(-0.1, d.y + 0.22); d.normalize(); this.src = { from: new THREE.Vector3(this.item.x + d.x * 0.8, 1.5, this.item.z + d.z * 0.8), dir: d }; }
+    this.power += ((this.src ? 1 : 0) - this.power) * Math.min(1, dt * 3); this.points.visible = this.power > 0.03; if (this.src) { this.points.position.copy(this.src.from); this.m.uniforms.uDir.value.copy(this.src.dir); } this.m.uniforms.uPower.value = this.power; this.m.uniforms.uScale.value = scale;
   }
 }
 
@@ -44,4 +45,16 @@ export class Gate {
   }
   lay(l: Layout) { this.group.visible = !!l.gate; if (l.gate) this.group.position.set(l.gate.x - 8, 0, l.gate.z - 3.3); }
   frame(dt: number, near: { x: number; z: number }[]) { const p = this.group.position, on = near.some(n => Math.abs(n.x - p.x) < 15 && Math.abs(n.z - p.z - 3) < 6); this.up += ((on ? 1 : 0) - this.up) * Math.min(1, dt * 2.2); this.arm.rotation.x = -this.up * 1.35; }
+}
+
+/** A long pole with a clamp on its end, for sealing a pipe overhead from the ground. */
+export class Pole {
+  group = new THREE.Group(); private tube: THREE.Mesh; private inner: THREE.Mesh; private head = new THREE.Group(); private jaws: THREE.Object3D[] = [];
+  constructor() {
+    const m = (c: string, metal = 0.2, rough = 0.45) => new THREE.MeshStandardMaterial({ color: c, metalness: metal, roughness: rough }), add = (p: THREE.Object3D, g: THREE.BufferGeometry, q: THREE.Material) => { const e = new THREE.Mesh(g, q); e.castShadow = true; p.add(e); return e; };
+    this.tube = add(this.group, new THREE.CylinderGeometry(0.021, 0.021, 1, 24).translate(0, 0.5, 0), m('#e9b016')); this.inner = add(this.group, new THREE.CylinderGeometry(0.015, 0.015, 1, 20).translate(0, 0.5, 0), m('#c9cdd0', 0.9, 0.25)); this.group.add(this.head); add(this.head, new THREE.CylinderGeometry(0.035, 0.028, 0.16, 24).translate(0, -0.42, 0), m('#2a2d30'));
+    for (const s of [-1, 1]) { const j = new THREE.Object3D(); j.position.y = -0.33; const band = add(j, new THREE.TorusGeometry(0.31, 0.045, 14, 40, Math.PI * 0.92), m('#b3261c')); band.rotation.z = s > 0 ? -Math.PI / 2 : Math.PI / 2; band.position.y = 0.33; for (const k of [0.15, 0.5, 0.85]) { const a = -Math.PI / 2 + Math.PI * k, bolt = add(j, new THREE.CylinderGeometry(0.022, 0.022, 0.13, 12).rotateX(Math.PI / 2), m('#c9cdd0', 0.9, 0.3)); bolt.position.set(s * Math.cos(a) * 0.34, 0.33 + Math.sin(a) * 0.34, 0); } this.head.add(j); this.jaws.push(j); } this.group.visible = false;
+  }
+  /** From the lower hand up to the pipe. `done` closes the jaws. */
+  set(hand: THREE.Vector3 | null, to: THREE.Vector3, done: number) { this.group.visible = !!hand; if (!hand) return; const d = to.clone().sub(hand), up = Math.min(1, done / 0.4), reach = Math.max(1.4, (d.length() - 0.42) * (0.55 + 0.45 * up)); d.normalize(); this.group.position.copy(hand).addScaledVector(d, -0.18); this.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d); this.tube.scale.y = 1.7; this.inner.scale.y = reach + 0.18; this.head.position.y = reach + 0.6; const open = 0.75 * (1 - Math.min(1, Math.max(0, (done - 0.42) / 0.2))); this.jaws[0].rotation.z = open; this.jaws[1].rotation.z = -open; }
 }
