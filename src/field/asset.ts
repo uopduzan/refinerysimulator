@@ -47,15 +47,17 @@ export const bodyHits = (s: Shape, x: number, z: number, y: number) => s.hit(x, 
 export interface Spot { x: number; y: number; z: number }
 /** `x`, `z` is where the climber's body is; `nx`, `nz` points at the rungs. `up` and `down` are places to stand at each end. */
 export interface Ladder { x: number; z: number; y0: number; y1: number; nx: number; nz: number; up: Spot | null; down: Spot | null }
-/** Nearest clear place to stand at a given height, with solid floor on every side. */
+/** Nearest clear place to stand at a given height, with solid floor around the feet. */
 function stand(s: Shape, x: number, z: number, y: number): Spot | null {
-  for (let r = 0; r < 2.4; r += 0.12) for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, f = Math.max(floorIn(s, px, pz, y + 0.35), y < 0.6 ? 0 : -1); if (f > y - 0.4 && (y < 0.6 || ROUND.every(([a, b]) => s.under(px + a * 0.3, pz + b * 0.3, y + 0.35) > f - 0.3)) && floorIn(s, px, pz, f + STEP) <= f + 0.05 && !bodyHits(s, px, pz, f)) return { x: px, y: f, z: pz }; } return null;
+  // Prefer a roomy spot. On a narrow platform, take one with just enough floor for both feet.
+  for (const [room, far] of [[0.3, 2.4], [0.14, 3]]) for (let r = 0; r < far; r += 0.12) for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r, f = Math.max(floorIn(s, px, pz, y + 0.35), y < 0.6 ? 0 : -1); if (f > y - 0.4 && (y < 0.6 || ROUND.every(([a, b]) => s.under(px + a * room, pz + b * room, y + 0.35) > f - 0.3)) && floorIn(s, px, pz, f + STEP) <= f + 0.05 && !bodyHits(s, px, pz, f)) return { x: px, y: f, z: pz }; } return null;
 }
 export interface Asset { model: Model; shape: Shape; ladders: Ladder[] }
 const cache = new Map<string, { model: Model; asset: Asset }>();
-export function asset(type: string, model: Model): Asset {
+export interface Rung { x: number; z: number; y0: number; y1: number; ox: number; oz: number }
+export function asset(type: string, model: Model, given?: Rung[]): Asset {
   const hit = cache.get(type); if (hit?.model === model) return hit.asset;
-  const shape = new Shape((model.lods?.[0] ?? indexed(model.geo))), rungs = (ladderData as Record<string, { x: number; z: number; y0: number; y1: number; ox: number; oz: number }[]>)[type] ?? [];
+  const shape = new Shape((model.lods?.[0] ?? indexed(model.geo))), rungs = given ?? (ladderData as Record<string, Rung[]>)[type] ?? [];
   for (const l of rungs) for (let u = -0.15; u <= 0.4; u += 0.1) for (let v = -0.5; v <= 0.51; v += 0.1) { const x = l.x + l.ox * u - l.oz * v, z = l.z + l.oz * u + l.ox * v; shape.clear(x, z, l.y0 + 0.15, l.y1 - 0.45); shape.clear(x, z, l.y1 + 0.1, l.y1 + 1.5); }
   const ladders = rungs.map(l => { const x = l.x + l.ox * 0.38, z = l.z + l.oz * 0.38; return { x, z, y0: l.y0, y1: l.y1, nx: -l.ox, nz: -l.oz, up: stand(shape, x, z, l.y1), down: stand(shape, x + l.ox * 0.2, z + l.oz * 0.2, l.y0) }; });
   const a = { model, shape, ladders }; cache.set(type, { model, asset: a }); return a;

@@ -33,7 +33,12 @@ site" and hold E when you reach it, or send a crew for $60k, which takes half a 
 
 ![A leaking line](images/leak.png)
 
-Missing for now: building on site, lighting furnaces, pumps, other people, roads and buildings.
+**The rest of the plant.** Roads, buildings, storage tanks, trucks, workers, a jetty, and countryside fill in around
+whatever you build. You can drive, spray water, and use the control room. See [SITE.md](SITE.md).
+
+![The control room at night](images/site-control-room.jpg)
+
+Missing for now: building on site, lighting furnaces, and pumps.
 
 ## The first twenty minutes
 

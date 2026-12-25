@@ -22,8 +22,8 @@ export interface Layout { roads: Uint8Array; ground: Uint8Array; items: Item[]; 
 interface Plot { name: string; w: number; h: number; front?: boolean; ground?: number; near?: string }
 const P = (name: string, w: number, h: number, front = false, near?: string, ground = GRAVEL): Plot => ({ name, w, h, front, near, ground });
 const FIRST = [P('control', 3, 2, true, undefined, SLAB), P('substation', 2, 2, true), P('cooling', 5, 2, true), P('parking', 3, 2, true, 'control', PARKING), P('bigtank', 5, 5, false, 'bigtank'), P('office', 3, 2, true, 'control', SLAB), P('firehouse', 3, 2, true, undefined, SLAB), P('warehouse', 4, 3, true, undefined, SLAB), P('sphere', 3, 3, false, 'sphere'), P('workshop', 3, 2, true, 'warehouse', SLAB), P('firewater', 2, 2, true, 'firehouse'), P('bigtank', 5, 5, false, 'bigtank'), P('sphere', 3, 3, false, 'sphere'), P('clarifier', 2, 2), P('clarifier', 2, 2, false, 'clarifier'), P('bullets', 3, 2, false, 'sphere')];
-const REST = [P('bigtank', 5, 5, false, 'bigtank'), P('bigtank', 5, 5, false, 'bigtank'), P('midtank', 3, 3, false, 'midtank'), P('daytanks', 3, 2), P('laydown', 2, 2, true, 'warehouse'), P('midtank', 3, 3, false, 'midtank'), P('substation', 2, 2, true), P('midtank', 3, 3, false, 'midtank'), P('trailers', 2, 1, true, 'trailers'), P('cooling', 5, 2, true), P('daytanks', 3, 2), P('laydown', 2, 2, true), P('bullets', 3, 2)];
-const MOST: Record<string, number> = { bigtank: 24, midtank: 18, daytanks: 9, laydown: 7, substation: 5, trailers: 6, cooling: 4, bullets: 3 };
+const REST = [P('bigtank', 5, 5, false, 'bigtank'), P('bigtank', 5, 5, false, 'bigtank'), P('midtank', 3, 3, false, 'midtank'), P('daytanks', 3, 2), P('laydown', 2, 2, true, 'warehouse'), P('midtank', 3, 3, false, 'midtank'), P('substation', 2, 2, true), P('midtank', 3, 3, false, 'midtank'), P('trailers', 2, 1, true, 'trailers'), P('cooling', 5, 2, true), P('daytanks', 3, 2), P('laydown', 2, 2, true), P('bullets', 3, 2), P('sphere', 3, 3, false, 'sphere'), P('clarifier', 2, 2, false, 'clarifier'), P('warehouse', 4, 3, true, 'warehouse', SLAB), P('parking', 3, 2, true, 'office', PARKING), P('workshop', 3, 2, true, 'warehouse', SLAB)];
+const MOST: Record<string, number> = { bigtank: 54, midtank: 46, daytanks: 22, laydown: 10, substation: 6, trailers: 8, cooling: 5, bullets: 5, sphere: 6, warehouse: 3, clarifier: 6, parking: 3, workshop: 2 };
 const TINY = ['skid', 'chemicals', 'analyzer'];
 const LITTER = ['drums', 'dumpster', 'bottles', 'toilet', 'scaffold', 'hosebox', 'warning', 'shower', 'forklift', 'barrier'];
 /** A repeatable random number from two whole numbers. */
@@ -77,31 +77,32 @@ export function plan(w: World, old?: Layout): Layout {
     const cx = (x + pw / 2) * TILE, cz = (y + ph / 2) * TILE, turn = -side * Math.PI / 2; if (p.name !== 'parking') { items.push({ name: p.name, x: cx, z: cz, turn }); return; }
     const co = Math.cos(turn), si = Math.sin(turn); for (let r = 0; r < 2; r++) for (let i = 0; i < 7; i++) if (rnd(x + i, y + r, 5) < 0.72) { const u = (i - 3) * 3.1, v = r ? 4 : -4; items.push({ name: ['car', 'pickup', 'car', 'carred'][Math.floor(rnd(x + i, y + r, 6) * 4)], x: cx + u * co + v * si, z: cz - u * si + v * co, turn: turn + Math.PI / 2 + (rnd(x + i, y + r, 7) < 0.5 ? Math.PI : 0) }); }
   };
-  const place = (p: Plot) => {
+  const place = (p: Plot, fresh = false) => {
     let best: { x: number; y: number; side: number } | null = null, top = -1e9; const kin = spots.filter(s => s.p.name === (p.near ?? '')), same = p.near === p.name ? [] : spots.filter(s => s.p.name === p.name);
     for (const flip of p.w === p.h ? [0] : [0, 1]) { const pw = flip ? p.h : p.w, ph = flip ? p.w : p.h; for (let y = y0; y <= y1 - ph; y++) for (let x = x0; x <= x1 - pw; x++) {
       let ok = true; for (let j = 0; ok && j < ph; j++) for (let i = 0; i < pw; i++) if (!free(x + i, y + j)) { ok = false; break; } if (!ok) continue;
       let side = 0, score = rnd(x, y, p.w * 31 + p.name.length) * 2; if (p.front) { const t = touches(x, y, pw, ph); if (t.side < 0 || (p.w !== p.h && t.side % 2 !== flip)) continue; side = t.side; score += t.share * 6; } else if (flip) side = 1;
       let edge = 0; for (let i = -1; i <= pw; i++) for (const j of [-1, ph]) if (!free(x + i, y + j)) edge++; for (let j = 0; j < ph; j++) for (const i of [-1, pw]) if (!free(x + i, y + j)) edge++; score += (edge / (pw + ph)) * 2.2;
-      const gap = (s: { x: number; y: number }) => Math.hypot(s.x - x, s.y - y); if (kin.length) score -= Math.min(...kin.map(gap)) * 0.25; if (same.length) score += Math.min(30, ...same.map(gap)) * 0.12; if (score > top) { top = score; best = { x, y, side }; }
+      const gap = (s: { x: number; y: number }) => Math.hypot(s.x - x, s.y - y); if (fresh && kin.length) score += Math.min(22, ...kin.map(gap)) * 0.4; else if (kin.length) score -= Math.min(...kin.map(gap)) * 0.25; if (same.length) score += Math.min(30, ...same.map(gap)) * 0.12; if (score > top) { top = score; best = { x, y, side }; }
     } }
     if (best) put(p, best.x, best.y, best.side); return !!best;
   };
-  const size = (x1 - x0) * (y1 - y0), all = [...FIRST, ...REST], known = new Map(all.map(p => [p.name, p])), goal = size * 0.52; let used = 0, first = FIRST.slice(0, Math.max(2, Math.round(size / 150)));
+  const size = (x1 - x0) * (y1 - y0), all = [...FIRST, ...REST], known = new Map(all.map(p => [p.name, p])), goal = size * 0.7; let used = 0, first = FIRST.slice(0, Math.max(2, Math.round(size / 150)));
   if (old) for (const it of old.items) { const p = known.get(it.name); if (!p) continue; const side = (Math.round(-it.turn / (Math.PI / 2)) + 4) % 4, flip = side % 2 === 1, pw = flip ? p.h : p.w, ph = flip ? p.w : p.h, x = Math.round(it.x / TILE - pw / 2), y = Math.round(it.z / TILE - ph / 2); let ok = true; for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) if (!free(x + i, y + j)) ok = false; if (ok) { put(p, x, y, side); used += pw * ph; const n = first.findIndex(q => q.name === p.name); if (n >= 0) first = first.filter((_, i) => i !== n); } }
   for (const m of w.machines) for (const l of w.links) if (l.a === m.id || l.b === m.id) used += l.path.length / 2; for (const m of w.machines) { const s = w.size(unit(m.type), m.rot); used += s.w * s.h; }
   for (const p of first) if (place(p)) used += p.w * p.h;
-  for (let miss = 0, i = 0; used < goal && miss < REST.length; i++) { const p = REST[i % REST.length]; if (spots.filter(s => s.p.name === p.name).length < MOST[p.name] && place(p)) { used += p.w * p.h; miss = 0; } else miss++; }
+  const count = (p: Plot) => spots.filter(s => s.p.name === p.name).length;
+  for (let miss = 0, i = 0; used < goal && miss < REST.length; i++) { const p = REST[i % REST.length]; if (count(p) < MOST[p.name] && place(p, count(p) % 5 === 4)) { used += p.w * p.h; miss = 0; } else miss++; }
 
   // Open ground away from everything is lawn.
-  for (let y = y0 - 2; y < y1 + 2; y++) for (let x = x0 - 2; x < x1 + 2; x++) { let near = false; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const k = at(x + i, y + j); if (occ[k] || taken[k]) near = true; } if (!near) ground[at(x, y)] = GRASS; }
+  for (let y = y0 - 2; y < y1 + 2; y++) for (let x = x0 - 2; x < x1 + 2; x++) { let near = false; for (let j = -2; j < 3; j++) for (let i = -2; i < 3; i++) { const k = at(x + i, y + j); if (occ[k] || taken[k]) near = true; } if (!near) ground[at(x, y)] = GRASS; }
   // Small things in what is left, and along the roads.
   const tile = (x: number, y: number, u: number, v: number, name: string, turn = 0, scale = 1) => items.push({ name, x: (x + 0.5) * TILE + u, z: (y + 0.5) * TILE + v, turn, scale }), beside = (x: number, y: number) => DIR.findIndex(([dx, dy]) => occ[at(x + dx, y + dy)] === UNIT);
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     if (!free(x, y)) continue; const r = rnd(x, y, 1), near = beside(x, y); if (near >= 0) { if (r < 0.3) { tile(x, y, DIR[near][0] * 2.6 + (rnd(x, y, 2) - 0.5) * 2, DIR[near][1] * 2.2, r < 0.12 ? 'monitor' : LITTER[Math.floor(rnd(x, y, 3) * 8)], near * -Math.PI / 2 + (near % 2 ? 0 : Math.PI)); } continue; }
     if (ground[at(x, y)] === GRASS) { if (r < 0.025) tile(x, y, 0, 0, r < 0.004 ? 'mast' : r < 0.012 ? 'oak' : 'shrub', r * 900, 0.7); continue; }
-    if (r < 0.12) { const n = TINY[Math.floor(rnd(x, y, 2) * TINY.length)]; { ground[at(x, y)] = SLAB; tile(x, y, 0, 0, n, Math.floor(rnd(x, y, 4) * 4) * Math.PI / 2); taken[at(x, y)] = 1; } }
-    else if (r < 0.2) tile(x, y, (rnd(x, y, 3) - 0.5) * 3, (rnd(x, y, 4) - 0.5) * 3, LITTER[Math.floor(rnd(x, y, 5) * LITTER.length)], rnd(x, y, 6) * 6.3); else if (r < 0.21) { tile(x, y, 0, 0, 'mast'); taken[at(x, y)] = 1; }
+    if (r < 0.2) { const n = TINY[Math.floor(rnd(x, y, 2) * TINY.length)]; { ground[at(x, y)] = SLAB; tile(x, y, 0, 0, n, Math.floor(rnd(x, y, 4) * 4) * Math.PI / 2); taken[at(x, y)] = 1; } }
+    else if (r < 0.32) tile(x, y, (rnd(x, y, 3) - 0.5) * 3, (rnd(x, y, 4) - 0.5) * 3, LITTER[Math.floor(rnd(x, y, 5) * LITTER.length)], rnd(x, y, 6) * 6.3); else if (r < 0.33) { tile(x, y, 0, 0, 'mast'); taken[at(x, y)] = 1; }
   }
   { const c = spots.find(s => s.p.name === 'laydown'); if (c) { let b: [number, number] | null = null, d = 1e9; for (let y = y0; y < y1; y++) for (let x = x0; x < x1 - 1; x++) if (free(x, y) && free(x + 1, y) && Math.hypot(x - c.x, y - c.y) < d) { d = Math.hypot(x - c.x, y - c.y); b = [x, y]; } if (b) { for (let i = items.length - 1; i >= 0; i--) if (Math.floor(items[i].z / TILE) === b[1] && (Math.floor(items[i].x / TILE) - b[0]) >> 1 === 0) items.splice(i, 1); items.push({ name: 'crane', x: (b[0] + 1) * TILE, z: (b[1] + 0.5) * TILE, turn: 0 }); } } }
   for (let y = y0 - 1; y <= y1; y++) for (let x = x0 - 1; x <= x1; x++) {

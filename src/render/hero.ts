@@ -14,7 +14,7 @@ import { shared } from './shaders';
 const FILES = Object.fromEntries(Object.entries(import.meta.glob<string>('../../assets/models/*.glbz', { query: '?url', import: 'default', eager: true })).map(([p, url]) => [p.slice(p.lastIndexOf('/') + 1, -5), url]));
 export const heroes = new Map<string, Model>();
 
-async function bytes(url: string) {
+export async function bytes(url: string) {
   // The single-file build inlines models as data: URLs, which some hosts will not let a page fetch.
   if (url.startsWith('data:')) { const s = atob(url.slice(url.indexOf(',') + 1)), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; }
   return (await fetch(url)).arrayBuffer();

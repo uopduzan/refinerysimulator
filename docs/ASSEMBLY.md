@@ -42,19 +42,20 @@ Nothing on the site is written for one particular unit, so an improved model wor
 explains the unit and lists what flows in and out right now, and the pipes that carry it glow.
 Controls: N next, B back, G go there now, H end the tour, C first or third person.
 
-## Open points in the first delivery
+## Open points in the finished units
 
-114 of 123 ladders work. For the next pass over the models. Positions are metres from the middle of the unit,
-east then south:
+123 of 138 ladders work. For the next pass over the models. `npm run check:models` prints this list with heights.
+Positions are metres from the middle of the unit, east then south:
 
 | Unit | What to look at |
 | --- | --- |
 | Crude unit | The ladder at -9.7, 16.5 starts 17.2 m up, where nothing leads to it |
-| Reformer | The ladders at -13.4, -4.6, and 4.2 (all -3.5 south) start 15.1 m up with no floor to stand on |
-| Vacuum unit | The ladder at -9.8, 8.0 starts 16.4 m up with no floor to stand on |
-| Cat cracker | The ladders at 1.1, 3.3 (24.0 m) and -2.3, 3.3 (30.4 m) cannot be reached |
-| Alkylation | The ladder at 6.8, -2.9 has no floor at its top (33.0 m), so the next one at 9.2, -2.9 cannot be reached |
-| Blender | Reaches 1.4 m past the north edge of its slab, so it can touch pipes or a unit next door |
+| Reformer | The ladders at -11.5, -2.7, and 6.1 (all -6.3 south) start 15.6 m up with no floor to stand on |
+| Vacuum unit | The ladder at -7.2, 7.2 starts 16.8 m up with no floor to stand on |
+| Hydrotreater | The ladders at 9.5, -1.2 (8.6 m) and 12.6, -1.4 (15.4 m) cannot be reached |
+| Hydrogen plant | The ladder at -3.3, -0.3 (6.5 m) cannot be reached |
+| Sulfur plant | The ladder at 9.0, -6.2 (0.9 m) cannot be reached |
+| Gas plant | On the two tall columns, platforms are too cramped to pass from one ladder to the next: above 16.5 m on the left one, above 9 m on the middle one |
 
 ## Moving to Unreal
 

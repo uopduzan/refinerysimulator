@@ -26,7 +26,7 @@ def bund(k, w, d, h=1.1, gap=0):
 
 @asset(40, 40)
 def bigtank(k):
-    closed_tank(k, 14.5, 14); bund(k, 38, 38); monitor(k, -17.5, -17.5, 45); k.lamp(17.6, -17.6, 0, 9, arm=(-1, 0))
+    closed_tank(k, 14.5, 14); bund(k, 38, 38); k.box((-17.5, -17.5, .1), (1.2, 1.2, .2), 'concrete', CONCRETE); monitor(k, -17.5, -17.5, 45); k.lamp(17.6, -17.6, 0, 9, arm=(-1, 0))
 
 @asset(24, 24)
 def midtank(k):
@@ -105,7 +105,7 @@ def mesh_fence(k, a, b, h=2.4, wire=False):
 def control(k):
     """Blast-resistant control room. The door is open: the game puts live screens on the back wall."""
     w, d, h, t = 19., 11., 4.2, .5; slab(k, 22.5, 14.5); z = .12; k.box((0, 0, .1), (w, d, .1), '#5d6468', CLEAN, bevel=0, grid=2.)
-    k.box((0, d / 2, z + h / 2), (w, t, h), 'casing', CONCRETE, grid=2.); [k.box((s * w / 2, 0, z + h / 2), (t, d + t, h), 'casing', CONCRETE, grid=2.) for s in (-1, 1)]
+    k.box((0, d / 2, z + h / 2), (w, t, h), 'casing', CONCRETE, grid=2.); k.box((0, d / 2 - .27, z + h / 2), (w - .5, .05, h), '#aeb6b8', CLEAN, bevel=0, grid=2.); [k.box((s * (w / 2 - .27), 0, z + h / 2), (.05, d - .6, h), '#aeb6b8', CLEAN, bevel=0, grid=2.) for s in (-1, 1)]; [k.box((s * w / 2, 0, z + h / 2), (t, d + t, h), 'casing', CONCRETE, grid=2.) for s in (-1, 1)]
     dx, dw, dh = 5.6, 2.0, 2.6; a, b = -w / 2, dx - dw / 2; k.box(((a + b) / 2, -d / 2, z + h / 2), (b - a, t, h), 'casing', CONCRETE, grid=2.); a, b = dx + dw / 2, w / 2; k.box(((a + b) / 2, -d / 2, z + h / 2), (b - a, t, h), 'casing', CONCRETE, grid=2.); k.box((dx, -d / 2, z + (h + dh) / 2), (dw, t, h - dh), 'casing', CONCRETE)
     k.box((0, 0, z + h + .25), (w + 1.2, d + 1.4, .5), 'concrete', CONCRETE, grid=2.); k.box((0, 0, z + h - .06), (w - .5, d - .5, .1), '#d8dadb', CLEAN, bevel=0, grid=2.); k.box((dx, -d / 2 - 1.1, z + dh + .35), (4, 2.2, .2), 'blue'); [k.beam((dx + s * 1.8, -d / 2 - 2., 0), (dx + s * 1.8, -d / 2 - 2., z + dh + .3), .16, 'frame') for s in (-1, 1)]
     k.box((dx - 1.95, -d / 2 - .33, z + dh / 2), (1.7, .1, dh - .1), 'blue', CLEAN)  # sliding door, open
