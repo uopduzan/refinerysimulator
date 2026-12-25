@@ -5,4 +5,5 @@ dist/
 dist-viewer/
 # Intermediate model files; assets/models holds the ones the game ships
 assets/build/
+assets/build-scenery/
 __pycache__/

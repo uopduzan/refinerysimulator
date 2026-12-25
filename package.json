@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:browser": "node tests/browser/play.mjs && node tests/browser/walk.mjs && node tests/browser/jobs.mjs && node tests/browser/tour.mjs",
     "models": "node assets/compress.mjs",
+    "scenery": "SRC=build-scenery OUT=scenery node assets/compress.mjs",
     "check:models": "REPORT=1 vitest run tests/assets.test.ts",
     "viewer": "vite --open /viewer.html",
     "build:viewer": "vite build --mode viewer"
