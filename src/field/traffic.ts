@@ -1,6 +1,5 @@
 /** Trucks and people going about their work, and the vehicles you can drive. */
 import * as THREE from 'three';
-import type { Incident } from '../sim/world';
 import { TILE } from './asset';
 import type { Body, Site, Solid } from './body';
 import { E, GH, GW, Layout, N, PAD, S, WE, at, rnd } from './layout';
@@ -32,8 +31,8 @@ export class Walker {
 }
 
 /** Distance along the roads to the tile nearest a point. */
-export function roadsTo(l: Layout, x: number, z: number) {
-  const o = new Int32Array(GW * GH).fill(99999); let best = 1e9, bx = 0, by = 0; for (let y = l.y0; y < l.y1; y++) for (let i = l.x0; i < l.x1; i++) if (l.roads[at(i, y)]) { const d = Math.hypot((i + 0.5) * TILE - x, (y + 0.5) * TILE - z), s = d < 12 ? 40 - d : d; if (s < best) { best = s; bx = i; by = y; } }
+export function roadsTo(l: Layout, x: number, z: number, near = 12) {
+  const o = new Int32Array(GW * GH).fill(99999); let best = 1e9, bx = 0, by = 0; for (let y = l.y0; y < l.y1; y++) for (let i = l.x0; i < l.x1; i++) if (l.roads[at(i, y)]) { const d = Math.hypot((i + 0.5) * TILE - x, (y + 0.5) * TILE - z), s = d < near ? 28 + near - d : d; if (s < best) { best = s; bx = i; by = y; } }
   const list = [[bx, by]]; o[at(bx, by)] = 0; for (let k = 0; k < list.length; k++) { const [i, j] = list[k]; for (let d = 0; d < 4; d++) if (open(l, i, j, d)) { const a = i + DIRS[d][0], b = j + DIRS[d][1]; if (a >= -PAD && b >= -PAD && a < GW - PAD && b < GH - PAD && o[at(a, b)] === 99999) { o[at(a, b)] = o[at(i, j)] + 1; list.push([a, b]); } } } return o;
 }
 /** A way on foot around everything solid, on a grid of one metre. Empty when there is none close by. */
@@ -53,6 +52,10 @@ export interface Post { x: number; z: number; yaw: number; clip: Clip; at?: THRE
 interface Folk { w: Walker; p: Person; v: number; mode: 'walk' | 'post' | 'go' | 'work' | 'back'; post?: Post; path: [number, number][]; leg: number; x: number; z: number; yaw: number; hail: number; rest: number; role: string }
 const ROLES = ['Outside operator', 'Mechanic', 'Safety officer', 'Pipefitter', 'Process engineer', 'Instrument technician', 'Inspector', 'Shift supervisor'];
 const face = (from: number, to: number, k: number) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * Math.min(1, k);
+/** Something a crew was called to, or may be. `crew` is the day they finish, or 0. */
+export interface Call { id: number; crew: number; pos: THREE.Vector3; stand: Post[]; /** For a fire: how wide it is in metres, and whether the engine should be there by now. */ fire?: { r: number; here: boolean } }
+/** Metres that water from a fire engine reaches, with a little to spare. */
+export const RANGE = 50;
 interface Lorry { w: Walker; v: Vehicle; yaw: number }
 
 export class Traffic {
@@ -78,6 +81,11 @@ export class Traffic {
   leave(c: Car, b: Body, site: Site, x: number, z: number, near = 5) {
     if (!this.layout) return; let best = 1e9; const old = { x: c.x, z: c.z, yaw: c.yaw }; for (const [i, j] of this.roads(this.layout)) { const m = this.layout.roads[at(i, j)], ns = m === (N | S); if (!ns && m !== (E | WE)) continue; const px = (i + 0.5) * TILE + (ns ? 1.5 : 0), pz = (j + 0.5) * TILE + (ns ? 0 : 1.5), d = Math.hypot(px - x, pz - z), yaw = ns ? 0 : -Math.PI / 2; if (d < best && d > near && c.clear(b, site, px, pz, yaw) && this.mine.every(o => o === c || !this.parked.has(o) || Math.hypot(o.x - px, o.z - pz) > (o.spec.long + c.spec.long) / 2 + 2)) { best = d; Object.assign(c, { x: px, z: pz, yaw, v: 0 }); this.parked.add(c); } } if (best === 1e9) Object.assign(c, old);
   }
+  /** Put a fire engine within range of a fire: on the road if one comes close, or else on open ground. `x`, `z` is where the player will be. */
+  ready(c: Car, b: Body, site: Site, fire: THREE.Vector3, r: number, x: number, z: number) {
+    this.leave(c, b, site, x, z, 9); if (this.parked.has(c) && Math.hypot(c.x - fire.x, c.z - fire.z) < RANGE) return; let best = 1e9; const others = this.mine.filter(o => o !== c && this.parked.has(o));
+    for (let far = r + 14; far < RANGE - 3; far += 3) for (let i = 0; i < 32; i++) for (const yaw of [0, -Math.PI / 2]) { const a = i * Math.PI / 16, px = fire.x + Math.cos(a) * far, pz = fire.z + Math.sin(a) * far, d = Math.hypot(px - x, pz - z); if (d < 9 || d >= best || others.some(o => Math.hypot(o.x - px, o.z - pz) < (o.spec.long + c.spec.long) / 2 + 2) || !c.clear(b, site, px, pz, yaw)) continue; best = d; Object.assign(c, { x: px, z: pz, yaw, v: 0 }); this.parked.add(c); }
+  }
   /** Nobody is driving. */
   empty() { for (const v of this.own.values()) v.seat(null); }
   /** Your vehicle close enough to get into. */
@@ -88,15 +96,18 @@ export class Traffic {
   at(id: number) { return this.crew.filter(c => c.mode === 'work' && Math.floor((c.post?.id ?? -10) / 10) === id); }
 
   /** Send people to the jobs a crew was called for, and the fire engine to fires. */
-  dispatch(b: Body, site: Site, jobs: { incident: Incident; pos: THREE.Vector3; stand: Post[] }[]) {
-    for (const j of jobs) if (j.incident.crew) j.stand.forEach((s, k) => {
-      if (this.crew.some(c => (c.mode === 'go' || c.mode === 'work') && c.post?.id === j.incident.id * 10 + k)) return; const free = this.crew.filter(c => c.mode === 'walk' || c.mode === 'post' || c.mode === 'back').sort((p, q) => Math.hypot(p.x - s.x, p.z - s.z) - Math.hypot(q.x - s.x, q.z - s.z)).slice(0, 2);
-      for (const c of free) { const path = footpath(b, site, c.x, c.z, s.x, s.z); if (!path.length) continue; Object.assign(c, { mode: 'go', path, leg: 1, post: { ...s, id: j.incident.id * 10 + k } }); return; }
+  dispatch(b: Body, site: Site, jobs: Call[]) {
+    for (const j of jobs) if (j.crew) j.stand.forEach((s, k) => {
+      if (this.crew.some(c => (c.mode === 'go' || c.mode === 'work') && c.post?.id === j.id * 10 + k)) return; const free = this.crew.filter(c => c.mode === 'walk' || c.mode === 'post' || c.mode === 'back').sort((p, q) => Math.hypot(p.x - s.x, p.z - s.z) - Math.hypot(q.x - s.x, q.z - s.z)).slice(0, 2);
+      for (const c of free) { const path = footpath(b, site, c.x, c.z, s.x, s.z); if (!path.length) continue; Object.assign(c, { mode: 'go', path, leg: 1, post: { ...s, id: j.id * 10 + k } }); return; }
     });
-    const live = new Set(jobs.filter(j => j.incident.crew).map(j => j.incident.id)); for (const c of this.crew) if ((c.mode === 'go' || c.mode === 'work') && c.post?.id !== undefined && !live.has(Math.floor(c.post.id / 10))) { const w = c.w, path = footpath(b, site, c.x, c.z, w.x, w.z); Object.assign(c, { mode: 'back', path: path.length ? path : [[c.x, c.z], [w.x, w.z]], leg: 1, post: undefined }); }
-    const fire = jobs.find(j => j.incident.kind === 'fire' && j.incident.crew), truck = this.fleet.find(f => f.v.kind === 'fireengine'); if (truck && this.layout) { if (fire && !truck.w.goal) truck.w.goal = roadsTo(this.layout, fire.pos.x, fire.pos.z); else if (!fire) truck.w.goal = null; truck.w.pace = fire ? 13 : 8; } this.blaze = fire?.pos ?? null;
+    const live = new Set(jobs.filter(j => j.crew).map(j => j.id)); for (const c of this.crew) if ((c.mode === 'go' || c.mode === 'work') && c.post?.id !== undefined && !live.has(Math.floor(c.post.id / 10))) { const w = c.w, path = footpath(b, site, c.x, c.z, w.x, w.z); Object.assign(c, { mode: 'back', path: path.length ? path : [[c.x, c.z], [w.x, w.z]], leg: 1, post: undefined }); }
+    // Only to fires that a road comes close to. The others get an engine that is drawn beside the fire.
+    const l = this.layout, near = (j: Call) => !!j.fire && !!j.crew && !!l && this.roads(l).some(([x, y]) => Math.hypot((x + 0.5) * TILE - j.pos.x, (y + 0.5) * TILE - j.pos.z) < RANGE), fire = jobs.find(j => j.id === this.target && near(j)) ?? jobs.find(near), truck = this.fleet.find(f => f.v.kind === 'fireengine'); this.target = truck && fire ? fire.id : 0; if (truck && this.layout) { const w = truck.w; if (!fire) { w.goal = null; this.sent = 0; } else if (!w.goal || this.sent !== fire.id) { w.goal = roadsTo(this.layout, fire.pos.x, fire.pos.z, fire.fire!.r + 9); this.sent = fire.id; } w.pace = fire ? 13 : 8;
+      // The world decides when the engine arrives, so a truck still on its way gets there then.
+      if (fire?.fire!.here && !w.there) { const r = this.roads(this.layout).find(([x, y]) => w.goal![at(x, y)] === 0); if (r) { w.start(this.layout, r[0], r[1]); w.v = 0; } } } this.blaze = fire?.pos ?? null;
   }
-  private blaze: THREE.Vector3 | null = null;
+  private blaze: THREE.Vector3 | null = null; private sent = 0; /** The fire the crew's engine is sent to, or 0. */ target = 0;
   frame(dt: number, day: number, eye: THREE.Vector3, me: { x: number; z: number; speed: number } | null, driving: boolean, detail: number, ready: boolean, o: { fires: THREE.Vector3[]; aim: THREE.Vector3; seen: (x: number, z: number, r: number) => boolean; player: Person; steer: number; turned: number }) {
     if (!this.layout) return; this.clock += dt; const l = this.layout, wheels = this.fleet.map(f => f.w), block = [...wheels, ...[...this.parked].map(c => ({ x: c.x, z: c.z, size: c.spec.long, parked: !(driving && c === this.car) })), ...(me ? [{ x: me.x, z: me.z, size: 1.5 }] : []), ...this.crew.filter(c => c.mode === 'go' || c.mode === 'back').map(c => ({ x: c.x, z: c.z, size: 1 }))]; this.movers = []; this.hose = null;
     const people = detail > 200 ? 14 : detail > 60 ? 10 : 7, box = (x: number, z: number, dx: number, dz: number, l: number, h: number, wide = 2.4) => { const a = Math.abs(dx), b = Math.abs(dz); this.movers.push({ x, z, hw: (l * a + wide * b) / 2, hd: (l * b + wide * a) / 2, y0: 0, y1: h }); };
@@ -104,7 +115,7 @@ export class Traffic {
     for (const f of this.fleet) {
       const old = f.w.v; if (ready) f.w.step(l, dt, block); const d = Math.hypot(f.w.x - eye.x, f.w.z - eye.z), yaw = Math.atan2(-f.w.dx, -f.w.dz), turned = Math.atan2(Math.sin(yaw - f.yaw), Math.cos(yaw - f.yaw)); f.yaw = yaw; const on = show(f.v, d, f.w.x, f.w.z), v = ready ? f.w.v : 0; if (on || f.w.goal) f.v.step(dt, f.w.x, f.w.z, yaw, v, Math.max(-1, Math.min(1, dt > 0 && v > 0.3 ? (-turned / dt / v) * 6 : 0)), Math.abs(turned) < 0.5 ? turned : 0);
       const alarm = f.w.goal ? 1 : f.v.kind === 'forklift' || f.v.kind === 'pickup' ? 0.5 : 0; f.v.signals(1, f.w.v < old - 0.02 || f.w.v < 0.2 ? 1 : 0, alarm); if (d < 60) box(f.w.x, f.w.z, f.w.dx, f.w.dz, f.w.size, 3, f.v.spec.wide + 0.2);
-      if (f.w.goal && this.blaze && f.v.kind === 'fireengine') { const p = this.blaze, flat = Math.hypot(p.x - f.w.x, p.z - f.w.z); if (f.w.there && f.w.v < 1 && flat < 60) { const y = pitchTo(flat, p.y - 3.4), dir = new THREE.Vector3((p.x - f.w.x) / flat, Math.tan(y), (p.z - f.w.z) / flat).normalize(), from = f.v.aim(dir); if (from) this.hose = { from, dir }; } }
+      if (f.w.goal && this.blaze && f.v.kind === 'fireengine') { const p = this.blaze, flat = Math.hypot(p.x - f.w.x, p.z - f.w.z); if (f.w.there && f.w.v < 1 && flat < 75) { const y = pitchTo(flat, p.y - 3.4), dir = new THREE.Vector3((p.x - f.w.x) / flat, Math.tan(y), (p.z - f.w.z) / flat).normalize(), from = f.v.aim(dir); if (from) this.hose = { from, dir }; } }
     }
     this.crew.forEach((c, i) => {
       const d = Math.hypot(c.x - eye.x, c.z - eye.z), px = c.x, pz = c.z; let clip: Clip = 'gait', look: THREE.Vector3 | null = null, aimAt: THREE.Vector3 | undefined, yaw = c.yaw, fire: THREE.Vector3 | null = null, fd = 48; for (const q of o.fires) { const e = Math.hypot(q.x - c.x, q.z - c.z); if (e < fd) { fd = e; fire = q; } }
@@ -127,7 +138,7 @@ export class Traffic {
   /** Water from the fire engine you drive. */
   stream: { from: THREE.Vector3; dir: THREE.Vector3 } | null = null;
 }
-const G = 4.9, SPEED = 34.5, DRAG = 0.09;
+export const G = 4.9, SPEED = 34.5, DRAG = 0.09;
 /** Where the water is after a while: the same curve the spray is drawn with. */
 export const along = (from: THREE.Vector3, dir: THREE.Vector3, t: number, power = 1, out = new THREE.Vector3()) => { const s = SPEED * power * t * (1 - DRAG * t); return out.set(from.x + dir.x * s, from.y + dir.y * s - G * t * t, from.z + dir.z * s); };
 /** How close the water comes to a point. */

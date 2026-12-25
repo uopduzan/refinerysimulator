@@ -28,10 +28,10 @@ to open the same controls as the blueprint. X-ray view works here too.
 ![Drones printing a crude unit](images/construction.png)
 
 **Trouble.** Starting after the first goal, a running pipe sometimes leaks or a valve sticks. A leak loses 10% of
-the line's flow and costs $40k a day in fines. A stuck valve cuts the line to under a third.
-Furnaces go out, feed pumps stop, and a leak nobody fixes can catch fire. Choose "Fix it on
-site" and hold E when you reach it, or send a crew for $60k, which takes half a day. [PEOPLE.md](PEOPLE.md)
-lists every job. The menu has drills to practice them.
+the line's flow and costs $40k a day in fines. A stuck valve cuts the line to under a third. Furnaces go out
+and feed pumps stop. Choose "Fix it on site" and hold E when you reach it, or send a crew for $60k, which takes
+half a day. [PEOPLE.md](PEOPLE.md) lists every job. The menu has drills to practice them. A leak left for about a
+day catches fire, and overworked units can burn and explode. See [DISASTERS.md](DISASTERS.md).
 
 ![A leaking line](images/leak.png)
 
@@ -93,6 +93,8 @@ most from heavy crude. Tests check the main parts of this pattern. These exact f
 - Following only the guide's hints completes the first goal
 - Every unit has a full-size version, and the crude column can be climbed up and down
 - Units do nothing until built, leaks cost money, stuck valves choke a line, and repairs restore both
+- Neglected leaks and overwork warn before they burn, fires spread only to close neighbors, and damage must be repaired
+- In a real browser, a fire is put out by hand and by the crew, an unattended one explodes, and drones rebuild the unit
 - Two copies of the plant stay identical when given the same commands
 - In a real browser, construction finishes, a leak and a valve are fixed by holding E, and each quality level runs
 - Every delivered 3D model fits its slab, meets its pipes, and can be walked on
@@ -105,7 +107,7 @@ Not tested: how the sound sounds, frame rate on a real graphics card, Firefox an
 ## Simplified for now
 
 - Hydrogen is bought from a hydrogen plant at a flat price
-- Units do not wear out, except the reformer's catalyst
+- Units do not wear out with age. The reformer's catalyst does, and overwork builds stress
 - Sound is generated noise, not recordings
 - There is no networking yet
 - All 14 units have detailed Blender models. Pipes are still simple shapes built in code
@@ -130,5 +132,5 @@ Roughly in the order I would try them.
 4. **Seasons and rules.** Summer gasoline limits vapor pressure, winter lifts heating oil, and sulfur limits tighten.
 5. **Crude by ship.** Cargoes arrive in batches, so tank farms matter and crude choice is a commitment.
 6. **Automation.** Controllers that hold octane or sulfur at a target, so experts can tune whole plants.
-7. **Safety and incidents.** Pressure, leaks, and spacing between units, with clear warnings first.
+7. **More safety.** Pressure relief and planned inspections. Fires, explosions, and spacing are built.
 8. **Challenge maps.** Tight sites, old plants to repair, or one strange crude.

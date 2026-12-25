@@ -59,21 +59,23 @@ float f3(vec3 p){ return n3(p)*.53+n3(p*2.1+7.)*.27+n3(p*4.3+19.)*.14+n3(p*8.7+3
 float seam(float x,float w){ float fw=fwidth(x)+1e-5, d=abs(fract(x-.5)-.5); return mix(1.-smoothstep(w,w+fw,d),w*2.,smoothstep(.25,.8,fw)); }`;
 
 const MAX_LAMPS = 20;
-export interface HeroMaterial { material: THREE.MeshStandardMaterial; uniforms: { uRun: { value: number }; uSpin: { value: number }; uWet: { value: number } } }
+export interface HeroMaterial { material: THREE.MeshStandardMaterial; uniforms: { uRun: { value: number }; uSpin: { value: number }; uWet: { value: number }; /** Fire damage and glowing heat, 0 to 1, and the height in metres below which drones have finished repairs. */ uScorch: { value: number }; uHeat: { value: number }; uMend: { value: number } } }
 export function heroMaterial(m: Model): HeroMaterial {
   const lamps = m.lamps.slice(0, MAX_LAMPS).map(l => new THREE.Vector3(...l)), count = lamps.length; while (lamps.length < MAX_LAMPS) lamps.push(new THREE.Vector3());
-  const uniforms = { ...shared, uRun: { value: 1 }, uSpin: { value: 0 }, uWet: { value: 0 }, uLamp: { value: lamps }, uLamps: { value: count } }, material = new THREE.MeshStandardMaterial({ vertexColors: true });
+  const uniforms = { ...shared, uRun: { value: 1 }, uSpin: { value: 0 }, uWet: { value: 0 }, uScorch: { value: 0 }, uHeat: { value: 0 }, uMend: { value: -1 }, uLamp: { value: lamps }, uLamps: { value: count } }, material = new THREE.MeshStandardMaterial({ vertexColors: true });
   material.customProgramCacheKey = () => 'hero';
   material.onBeforeCompile = s => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', /* glsl */`#include <common>
-      attribute vec3 surf; uniform float uSpin; varying vec3 vP,vNo; varying vec2 vM,vW; flat varying float vC;`)
+      attribute vec3 surf; uniform float uSpin; uniform float uScorch,uMend; ${NOISE.slice(0, NOISE.indexOf('/*'))} varying vec3 vP,vNo; varying vec2 vM,vW; flat varying float vC;`)
       .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
       vM=uv*128.; vW=surf.xy/255.; vC=surf.z; vNo=normal;
       if(surf.z>6.5&&surf.z<7.5){ vec2 o=vec2(vM.x-50.,50.-vM.y); float c=cos(uSpin),n=sin(uSpin); transformed.xz+=(vec2(c*o.x-n*o.y,n*o.x+c*o.y)-o)/8.; }
-      vP=position*8.;`);
+      vP=position*8.;
+      if(uScorch>.35&&vP.y>uMend&&vP.y>.6){ /* blast damage: plates buckle and tall equipment leans */
+        float d=smoothstep(.35,1.,uScorch)*smoothstep(uMend,uMend+3.,vP.y)*smoothstep(.6,3.,vP.y); vec3 q=vP*.55; vec3 b=vec3(n3(q),n3(q+31.),n3(q+67.))-.5; transformed+=(b*.62+(vec3(n3(vP*.09+5.),.5,n3(vP*.09+50.))-.5)*vP.y*.05)*d/8.; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */`#include <common>
-      uniform float uTime,uDay,uRun,uWet; uniform vec3 uLamp[${MAX_LAMPS}]; uniform int uLamps; varying vec3 vP,vNo; varying vec2 vM,vW; flat varying float vC; ${NOISE}
+      uniform float uTime,uDay,uRun,uWet,uScorch,uHeat,uMend; uniform vec3 uLamp[${MAX_LAMPS}]; uniform int uLamps; varying vec3 vP,vNo; varying vec2 vM,vW; flat varying float vC; ${NOISE}
       float sRough,sMetal,sBump; vec3 sGlow;
       void surface(inout vec3 c){
         int k=int(vC+.5); float ao=k==2?mix(vW.x,1.,.45):vW.x, wear=vW.y, up=max(0.,normalize(vNo).y), wall=1.-abs(normalize(vNo).y);
@@ -99,6 +101,12 @@ export function heroMaterial(m: Model): HeroMaterial {
         float grime=smoothstep(.75,.15,ao)*(.5+.6*mid); c=mix(c,c*vec3(.42,.36,.30),grime*.55); sRough=mix(sRough,.85,grime*.5); sMetal*=1.-.5*grime;
         float dust=up*smoothstep(.35,.75,big)*.30*(1.-uWet); if(k!=9&&k!=8){ c=mix(c,vec3(.36,.29,.20),dust); sRough=mix(sRough,.95,dust); sMetal*=1.-dust; }
         if(uWet>0.){ float pool=k==3?smoothstep(.50,.55,f3(vP*.5+80.)+.09*uWet)*up*uWet:0.; c*=mix(1.,k==3?.48:.72,uWet); sRough=mix(sRough,min(sRough,.24),uWet*.85); sRough=mix(sRough,.03,pool); sBump*=1.-pool; c*=1.-.45*pool; }
+        if(uScorch>.001&&vP.y>uMend){ /* soot climbs the walls, paint burns off to ash and bare rust, and hot metal glows */
+          float climb=f3(vec3(vP.x*.5,vP.y*.11,vP.z*.5)), soot=smoothstep(.02,.32,uScorch*1.45-(1.-climb)*.95+.12*mid), ash=smoothstep(.55,.75,f3(vP*.8+60.))*smoothstep(.4,1.,uScorch);
+          vec3 burnt=mix(vec3(.017,.015,.014),vec3(.055,.048,.043),fine*mid); burnt=mix(burnt,vec3(.21,.095,.045)*(.6+.6*mid),smoothstep(.62,.80,climb*.6+mid*.45)*(k==3?0.:.75)); burnt=mix(burnt,vec3(.27,.255,.24)*(.7+.5*fine),ash*(.25+.6*up));
+          c=mix(c,burnt,soot*.96); sRough=mix(sRough,.96,soot); sMetal*=1.-soot; sGlow*=1.-soot*step(.3,uScorch); float vein=smoothstep(.60,.82,f3(vP*.62+vec3(0.,-uTime*.05,0.)))*smoothstep(.3,.65,mid);
+          sGlow+=vec3(1.9,.30,.03)*vein*soot*uHeat*(k==3?.4:1.3)*(.8+.2*sin(uTime*3.+vP.y)); }
+        if(uMend>0.) sGlow+=vec3(.3,.9,1.3)*smoothstep(.35,0.,abs(vP.y-uMend))*1.6;
       }`)
       .replace('#include <color_fragment>', '#include <color_fragment>\nsurface(diffuseColor.rgb);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=sRough;')

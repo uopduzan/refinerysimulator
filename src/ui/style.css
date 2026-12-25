@@ -27,7 +27,7 @@ button.main:hover:not(:disabled), button.on:hover { background: #ffc83c; }
 #top .gap { flex: 1; } #top .set { display: flex; align-items: center; gap: 4px; } #top .set + .set { margin-left: 10px; }
 
 #goal { left: 10px; top: 64px; width: 292px; } #goal ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; } #goal li::marker { color: var(--go); font-weight: 700; }
-.bar { height: 9px; background: var(--slot); border-radius: 2px; overflow: hidden; box-shadow: inset 0 1px 2px #000a; } .bar i { display: block; height: 100%; background: var(--go); } .bar.ok i { background: var(--ok); } .bar.hot i { background: #ff7a2e; } .bar.warn i { background: var(--warn); } .bar.bad i { background: var(--bad); }
+.bar { height: 9px; background: var(--slot); border-radius: 2px; overflow: hidden; box-shadow: inset 0 1px 2px #000a; } .bar i { display: block; height: 100%; background: var(--go); } .bar.ok i { background: var(--ok); } .bar.warn i { background: var(--warn); } .bar.bad i { background: var(--bad); }
 #side { right: 10px; top: 64px; width: 344px; max-height: calc(100% - 208px); overflow: hidden auto; scrollbar-color: #6b665c #232220; }
 #side > h2 { position: sticky; top: 0; z-index: 2; }
 .status { font-weight: 600; } input[type=range] { width: 100%; accent-color: var(--go); margin: 4px 0 0; height: 20px; cursor: pointer; } .ctl b { font-size: 17px; } .ctl p { font-size: 13px; }
@@ -62,3 +62,5 @@ body.field #side { max-height: calc(100% - 84px); } body.field #log { bottom: 60
 #tour { position: absolute; left: 10px; top: 64px; width: 330px; padding: 14px 16px; text-align: left; background: #1f1d19e6; border-radius: 4px; text-shadow: none; } #tour[hidden] { display: none; } #tour h2 { margin: 2px 0 6px; font-size: 24px; } #tour p { margin: 0 0 4px; } #tour div { margin-top: 8px; } #tour div p { font-size: 15px; opacity: .85; } #tour .way { margin: 10px 0 6px; color: #ffd23f; font-weight: 600; } #tour small { opacity: .75; font-size: 14px; }
 @media (max-width: 900px) { #tour { width: 230px; padding: 10px; } #tour div { display: none; } }
 body.dialog #hud { visibility: hidden; }
+#danger { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; box-shadow: inset 0 0 180px 40px #ff4a12b0; } #danger.gas { box-shadow: inset 0 0 220px 70px #a8b01eb8; }
+#alerts { max-height: calc(100% - 330px); overflow: hidden auto; scrollbar-color: #6b665c #232220; } #alerts .fire { box-shadow: inset 3px 0 0 var(--bad); } #alerts .risk:empty { display: none; }

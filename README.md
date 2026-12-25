@@ -43,7 +43,8 @@ On site: W A S D to walk, Shift to run, Space to jump, E to climb, drive, or ope
 On the tour: N next stop, B back, G go there now, H end the tour.
 Driving: W A S D, Space to brake, E to get out. See [docs/SITE.md](docs/SITE.md) for what else you can use.
 Hold E beside a job to do it, or put out a fire with water. The menu has practice drills. See
-[docs/PEOPLE.md](docs/PEOPLE.md) for jobs, crew, and vehicles. Picture quality and sound are in the menu.
+[docs/PEOPLE.md](docs/PEOPLE.md) for jobs, crew, and vehicles, and [docs/DISASTERS.md](docs/DISASTERS.md) for fires
+and explosions. Picture quality and sound are in the menu.
 
 ## Test
 
@@ -71,4 +72,5 @@ npm run viewer
 - [The first blueprint model, frozen](prototypes/blueprint-v1/README.md)
 - [How the 3D units are made](docs/MODELS.md)
 - [How the units become a walkable refinery](docs/ASSEMBLY.md)
+- [Fires, explosions, and gas releases](docs/DISASTERS.md)
 - [Refining facts and numbers](docs/DOMAIN.md)

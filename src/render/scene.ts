@@ -5,6 +5,7 @@ import { Cell } from '../sim/route';
 import { UNITS, unit } from '../sim/units';
 import { HT, Link, Machine, Port, W, World } from '../sim/world';
 import { Construction, printable } from './construct';
+import { DisasterFx } from './disaster';
 import { HeroMaterial, heroMaterial, lodFor, skyEnvironment, tankRoof } from './hero';
 import { sunlight } from './light';
 import { Model, model } from './models';
@@ -28,6 +29,9 @@ export class Scene {
   private mviews = new Map<number, MView>(); private lviews = new Map<number, LView>(); private ports = new THREE.Group(); private version = -1; private world?: World;
   private plume: THREE.Points; private lamps: THREE.Points; private plumeOwner: { m: Machine; from: number; n: number }[] = [];
   private ghost = new THREE.Group(); private preview = new THREE.Group(); private ring: THREE.Mesh; private clock = 0;
+  /** Fires and explosions. Pipes sit much lower here than on site, so a pipe fire starts lower too. */
+  fx = new DisasterFx({ scale: 1 / 8, surface: heroMaterial, pipe: (id, cell) => { const c = this.world?.links.find(l => l.id === id)?.path; if (!c) return null; const p = c[Math.min(cell, c.length - 1)]; return new THREE.Vector3((p.x + 0.5) * 8, 3.5, (p.y + 0.5) * 8); },
+    drones: (m, line) => { const v = this.mviews.get(m.id)!, d = unit(m.type), c = new Construction(v.model.geo, d.w, d.h, 1, line); this.place(c.group, m.type, m.x, m.y, m.rot); return c; } });
   portState: { from?: Port; hover?: string; hint?: Set<string> } = {};
   private portGeo: THREE.BufferGeometry; private mats = { out: new THREE.MeshBasicMaterial({ color: '#ff8c1a' }), in: new THREE.MeshBasicMaterial({ color: '#37a9ff' }), good: new THREE.MeshBasicMaterial({ color: '#8dff6a' }), dim: new THREE.MeshBasicMaterial({ color: '#4c4a45', transparent: true, opacity: 0.45 }) };
 
@@ -39,11 +43,11 @@ export class Scene {
     const g = new THREE.Mesh(new THREE.PlaneGeometry(W + 120, HT + 120), this.ground.material); g.rotation.x = -Math.PI / 2; g.position.set(W / 2, 0, HT / 2); g.receiveShadow = true; this.scene.add(g);
     const s = new THREE.Shape(); s.moveTo(0.42, 0); s.lineTo(0.02, 0.34); s.lineTo(0.02, 0.15); s.lineTo(-0.4, 0.15); s.lineTo(-0.4, -0.15); s.lineTo(0.02, -0.15); s.lineTo(0.02, -0.34); s.closePath(); this.portGeo = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2);
     this.plume = new THREE.Points(new THREE.BufferGeometry(), plumeMaterial()); this.lamps = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ map: dotTexture(), color: '#ffc56b', size: 7, sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.plume.frustumCulled = this.lamps.frustumCulled = false; this.plume.renderOrder = 5; this.scene.add(this.plume, this.lamps);
-    this.ring = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.9 })); this.scene.add(this.ring); this.resize();
+    this.ring = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.9 })); this.scene.add(this.ring, this.fx.root); this.resize();
   }
   /** Picture quality for the blueprint. */
   quality(q: Quality) {
-    this.renderer.setPixelRatio(Math.min(q.pixels, q.pixels < 1 ? 1 : devicePixelRatio)); this.sun.castShadow = q.shadow > 0; if (q.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.setScalar(Math.min(q.shadow, 2048)); } this.plume.visible = q.steam; this.resize();
+    this.renderer.setPixelRatio(Math.min(q.pixels, q.pixels < 1 ? 1 : devicePixelRatio)); this.sun.castShadow = q.shadow > 0; if (q.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.setScalar(Math.min(q.shadow, 2048)); } this.plume.visible = q.steam; this.fx.quality(q); this.resize();
   }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setSize(w, h, false); this.view(); }
   private view() {
@@ -129,11 +133,11 @@ export class Scene {
     for (const m of w.machines) {
       const v = this.mviews.get(m.id)!; if (v.site) { v.site.update(m.built, this.clock, speed > 0); if (v.flame) v.flame.visible = v.glow!.visible = false; if (v.roof) v.roof.visible = false; if (m.built < 1) continue; v.site.dispose(); v.group.remove(v.site.group); v.site = undefined; if (v.flame) v.flame.visible = v.glow!.visible = true; if (v.roof) v.roof.visible = true; }
       v.body.material = this.xray ? this.ghostly : v.hero?.material ?? this.solid;
-      if (v.hero) { const run = speed ? Math.min(1, m.util * 1.3) : 0, u = v.hero.uniforms; v.body.geometry = v.model.lods![lod]; u.uRun.value += (run - u.uRun.value) * Math.min(1, dt * 1.5); u.uSpin.value += dt * 9 * u.uRun.value; }
+      if (v.hero) { const run = speed ? Math.min(1, m.util * 1.3) : 0, u = v.hero.uniforms; v.body.geometry = v.model.lods![lod]; u.uRun.value += (run - u.uRun.value) * Math.min(1, dt * 1.5); u.uSpin.value += dt * 9 * u.uRun.value; this.fx.paint(w, m, u); }
       v.body.castShadow = !this.xray;
       for (const c of v.cores) { c.visible = this.xray; (c.material as THREE.ShaderMaterial).uniforms.uRun.value = speed ? Math.min(1, m.util * 1.3) : 0; }
-      if (v.roof) { const f = vol(m.ins[0].m) / 150; v.roof.position.y = 0.2 + f * 1.5; (v.roof.material as THREE.MeshStandardMaterial).color.set(f > 0.001 ? describe(m.ins[0].m).color : '#77746c'); }
-      if (v.flame) { const p = Math.min(1, m.inFlow[0] / 2.5), on = m.inFlow[0] > 0.02 ? 0.35 + 0.65 * p : 0.12, flick = 0.92 + 0.08 * Math.sin(this.clock * 13); (v.flame.material as THREE.ShaderMaterial).uniforms.uPower.value = Math.min(1, on * 2); v.flame.scale.setScalar(on * 1.15 + 0.1); (v.glow!.material as THREE.ShaderMaterial).uniforms.uPower.value = on * flick * (0.22 + 0.5 * (1 - day)); v.glow!.quaternion.copy(v.group.quaternion).invert().multiply(this.cam.quaternion); }
+      if (v.roof) { v.roof.visible = m.damage < 0.35 || m.mend > 0.6; const f = vol(m.ins[0].m) / 150; v.roof.position.y = 0.2 + f * 1.5; (v.roof.material as THREE.MeshStandardMaterial).color.set(f > 0.001 ? describe(m.ins[0].m).color : '#77746c'); }
+      if (v.flame) { const p = Math.min(1, m.inFlow[0] / 2.5), on = Math.max(m.inFlow[0] > 0.02 ? 0.35 + 0.65 * p : 0.12, w.surge * 1.9), flick = 0.92 + 0.08 * Math.sin(this.clock * 13); (v.flame.material as THREE.ShaderMaterial).uniforms.uPower.value = Math.min(1, on * 2); v.flame.scale.setScalar(on * 1.15 + 0.1); (v.glow!.material as THREE.ShaderMaterial).uniforms.uPower.value = on * flick * (0.22 + 0.5 * (1 - day)); v.glow!.quaternion.copy(v.group.quaternion).invert().multiply(this.cam.quaternion); }
     }
     const pw = this.plume.geometry.getAttribute('aPower') as THREE.BufferAttribute | undefined; if (pw) { for (const o of this.plumeOwner) for (let i = 0; i < o.n; i++) pw.setX(o.from + i, Math.min(1, o.m.util * 1.4)); pw.needsUpdate = true; } (this.plume.material as THREE.ShaderMaterial).uniforms.uScale.value = (innerHeight / this.zoom) * this.renderer.getPixelRatio();
     for (const l of w.links) { const v = this.lviews.get(l.id)!, on = l.flow > 0.02; v.phase += dt * Math.min(3, speed) * (on ? 0.25 + Math.min(1, l.flow / 25) * 1.1 : 0); v.mat.uniforms.uPhase.value = v.phase; v.mat.uniforms.uFlow.value = on ? l.flow : 0; v.mat.uniforms.uColor.value.set(vol(l.sample) > 1e-6 ? describe(l.sample).color : '#77736a'); }
@@ -141,7 +145,7 @@ export class Scene {
     for (const o of this.ports.children as THREE.Mesh[]) { const p = o.userData.port as Port, hot = p.key === this.portState.hover; let mat: THREE.Material = p.out ? this.mats.out : this.mats.in, s = 1, vis = !o.userData.used || hot || !!from; if (from) { const can = p.out !== from.out && p.machine.id !== from.machine.id; mat = p.key === from.key || (hot && can) ? this.mats.good : can ? mat : this.mats.dim; s = can ? pulse : 0.8; } if (!from && this.portState.hint?.has(p.key)) { mat = this.mats.good; s = 1.25 * pulse; } if (hot) s = 1.35; o.material = mat; o.scale.setScalar(s); o.visible = vis; }
     this.select(w, sel);
     for (const i of w.incidents) { const v = this.lviews.get(i.link); if (v) v.mat.uniforms.uLit.value = Math.max(v.mat.uniforms.uLit.value, 0.5 + 0.5 * Math.sin(this.clock * 7)); }
-    this.renderer.render(this.scene, this.cam);
+    this.fx.update(w, speed ? dt : 0, this.cam, day); const home = this.cam.position.clone(), turn = this.cam.quaternion.clone(); this.fx.rattle(this.cam, this.zoom * 2); this.renderer.render(this.scene, this.cam); this.cam.position.copy(home); this.cam.quaternion.copy(turn); this.cam.updateMatrixWorld();
   }
   /** Render each unit once for the build bar. */
   icons(px = 112): Record<string, string> {

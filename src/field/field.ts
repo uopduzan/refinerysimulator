@@ -2,22 +2,24 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Construction, printable } from '../render/construct';
+import { DisasterFx, Post as FirePost } from '../render/disaster';
 import { HeroMaterial, skyEnvironment, tankRoof } from '../render/hero';
 import { model } from '../render/models';
 import { QUALITY, Quality } from '../render/quality';
 import { NOISE, coreMaterial, flameMaterial, glowMaterial, pipeMaterial, shared } from '../render/shaders';
+import { Disaster, describeDisaster } from '../sim/disaster';
 import { describe, vol } from '../sim/material';
 import { unit } from '../sim/units';
 import { CREW_DAYS, FIRED, HT, Incident, Link, Machine, PUMPED, W, World } from '../sim/world';
 import { Body, Input, Site } from './body';
 import { PORT_Y, TILE, asset, metres, siteMaterial } from './asset';
 import { Ground, height } from './ground';
-import { Fire, Gate, Jet, Pole, Wall } from './interact';
+import { Gate, Jet, Pole, Wall } from './interact';
 import { Item, Layout, PAD, SHORE, at as tileAt, inside, plan } from './layout';
 import type { Clip } from './motion';
 import { Person } from './people';
-import { ABOUT, Scenery } from './scenery';
-import { Post, Traffic, splash } from './traffic';
+import { ABOUT, Scenery, sceneryMaterial } from './scenery';
+import { Call, DRAG, Post, SPEED, Traffic } from './traffic';
 import { LIFT } from './vehicle';
 
 const LOW = 5.4, HIGH = 7.4, REACH = 1.15, PR = 0.26, D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -27,6 +29,8 @@ const LEVEL: Record<string, string> = { ok: '#5bff4a', warn: '#ffb02e', bad: '#f
 interface MView { group: THREE.Group; body: THREE.Mesh; cores: THREE.Mesh[]; beacon: THREE.MeshBasicMaterial; roof?: THREE.Mesh; flame?: THREE.Mesh; glow?: THREE.Mesh; signs: THREE.Mesh; lods: THREE.BufferGeometry[]; surface: THREE.Material; touch: THREE.Mesh; hero?: HeroMaterial; site?: Construction }
 interface LView { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; phase: number; cells: THREE.Vector3[]; wheel: THREE.Vector3 }
 export interface Job { incident: Incident; pos: THREE.Vector3; dist: number; near: boolean; /** Angle from the view direction, positive to the left. */ turn: number; /** Where to stand and what to do there. */ stand?: Post }
+/** A fire within walking distance, and the water monitor that can reach it. */
+export interface Fight { disaster: Disaster; post: FirePost; dist: number; /** Metres to the fire itself. */ away: number; near: boolean; turn: number }
 /** A pump or burner panel beside a unit, where its feed pump is started or its furnace is lit. */
 interface Station { kind: 'pump' | 'furnace'; machine: number; item: Item; at: THREE.Vector3; x: number; z: number; yaw: number }
 function sprayMat() {
@@ -75,8 +79,22 @@ function signTexture(text: string) {
   let s = 76; do g.font = `700 ${s--}px "Barlow Semi Condensed", "Arial Narrow", sans-serif`; while (g.measureText(text).width > 390); g.fillText(text, 256, 76, 400); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 export class Field {
+  /** Fires and explosions, drawn at full size. */
+  fx = new DisasterFx({ scale: 1, surface: m => sceneryMaterial(m, 'fireengine'), open: (x, z, r) => { for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (!this.body.open(this.site, x + a, z + b, 0.6)) return false; return true; }, solid: (x, y, z) => this.body.blocked(this.site, x, y, z), pipe: (id, cell) => { const i = this.world?.links.findIndex(l => l.id === id) ?? -1, c = this.lviews[i]?.cells; return c ? c[Math.min(cell, c.length - 1)] : null; },
+    engine: d => (this.traffic.target === d.id ? this.traffic.hose?.from ?? null : undefined),
+    drones: (m, line) => { const mo = model(m.type), d = unit(m.type), s = this.world!.size(d, m.rot), c = new Construction(metres(mo.lods?.[1] ?? mo.geo), d.w * TILE, d.h * TILE, TILE, line); c.group.position.set((m.x + s.w / 2) * TILE, 0, (m.y + s.h / 2) * TILE); c.group.rotation.y = -m.rot * Math.PI / 2; return c; } });
+  /** The closest fire that someone could fight. */
+  fight(w: World): Fight | null {
+    let best: Fight | null = null; for (const d of w.disasters) { const post = this.fx.post(w, d), s = this.fx.seat(w, d); if (!post || !s) continue; const x = post.at.x - this.body.x, z = post.at.z - this.body.z, dist = Math.hypot(x, z); if (best && best.dist <= dist) continue; const t = Math.atan2(-x, -z) - this.body.yaw; best = { disaster: d, post, dist, away: Math.hypot(s.at.x - this.body.x, s.at.z - this.body.z), near: dist < 3.4 && !this.driving && !this.jet.item && !this.body.climbing && this.body.y < 1.5, turn: Math.atan2(Math.sin(t), Math.cos(t)) }; } return best;
+  }
+  /** Where the monitor points while the player looks around: a little above the line of sight, because water falls. */
+  sprayDir() { const b = this.body, p = Math.min(1.2, Math.max(-0.1, b.pitch) + 0.16); return new THREE.Vector3(-Math.sin(b.yaw) * Math.cos(p), Math.sin(p), -Math.cos(b.yaw) * Math.cos(p)); }
+  /** The fire being hit by the plant's own firewater monitor, or by the fire engine the player drives, or 0. */
+  hosing(w: World) { const j = this.jet; return j.src && j.power > 0.6 ? this.fx.reach(w, j.src.from, j.src.dir.clone().multiplyScalar(SPEED * j.power), DRAG) : 0; }
+  /** Stand a short walk from a fire's monitor, looking at the fire, with your fire engine on the road close by. */
+  spawnFight(w: World, d: Disaster) { this.sync(w); this.spawn(w); const p = this.fx.post(w, d); if (!p) return; const b = this.body; for (const back of [9, 6, 4, 2.2]) { b.x = p.at.x - Math.sin(p.yaw) * back + 0.6; b.z = p.at.z - Math.cos(p.yaw) * back; if (b.open(this.site, b.x, b.z, 0.6)) break; } b.settle(this.site); b.yaw = p.yaw + Math.PI; b.pitch = 0.16; const s = this.fx.seat(w, d); if (s) this.traffic.ready(this.traffic.mine[1], b, this.site, s.at, s.r, p.at.x, p.at.z); }
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(70, 1, 0.1, 2200); body = new Body(); third = true; xray = false; site: Site = { solids: [], units: [], ladders: [], w: W * TILE, d: HT * TILE, ground: height, limit: [-PAD * TILE + 40, -PAD * TILE + 40, (W + PAD) * TILE - 40, SHORE + 62] };
-  private land = new Ground(); scenery = new Scenery(); traffic = new Traffic(); private wall = new Wall(); private jet = new Jet(); private jet2 = new Jet(); private fires = [new Fire(), new Fire()]; private poles = [new Pole(), new Pole()]; stations: Station[] = []; private gate = new Gate(); layout?: Layout; driving = false; private near6: THREE.Vector3[] = []; private lampClock = 0; private planned = -1;
+  private land = new Ground(); scenery = new Scenery(); traffic = new Traffic(); private wall = new Wall(); private jet = new Jet(); private poles = [new Pole(), new Pole()]; stations: Station[] = []; private gate = new Gate(); layout?: Layout; driving = false; private near6: THREE.Vector3[] = []; private lampClock = 0; private planned = -1;
   private sun = new THREE.DirectionalLight(0xfff0d8, 3); private hemi = new THREE.HemisphereLight(0xbfd2e6, 0x5d6040, 0.8); private sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 48, 24), skyMaterial());
   private steel = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 })); private glass = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.14, depthWrite: false });
   private mviews: MView[] = []; private lviews: LView[] = []; private live = new THREE.Group(); private version = -1; private world?: World; private clock = 0; man = new Person('worker1', 3, ['#c98f6d', '#d8541c', '#2a1b13', '#f4f1e6']); private camDist = 4.6;
@@ -85,7 +103,7 @@ export class Field {
     this.scene.environment = skyEnvironment(r); this.scene.fog = new THREE.Fog('#bdb29e', 60, 900);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); const c = this.sun.shadow.camera; c.left = c.bottom = -55; c.right = c.top = 55; c.far = 260; this.sun.shadow.bias = -0.00015; this.sun.shadow.normalBias = 0.03;
     this.sky.renderOrder = -10; this.lamps.frustumCulled = this.plume.frustumCulled = this.sky.frustumCulled = false; this.plume.renderOrder = 5;
-    this.scene.add(this.sun, this.sun.target, this.hemi, this.land.group, this.scenery.group, this.scenery.wires(), this.traffic.group, this.wall.mesh, this.jet.points, this.jet2.points, ...this.fires.map(f => f.group), ...this.poles.map(p => p.group), this.gate.group, this.sky, this.live, this.man.root, this.lamps, this.plume, this.flareLight, ...this.bulbs);
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.land.group, this.scenery.group, this.scenery.wires(), this.traffic.group, this.wall.mesh, this.jet.points, ...this.poles.map(p => p.group), this.gate.group, this.sky, this.live, this.man.root, this.lamps, this.plume, this.flareLight, ...this.bulbs, this.fx.root);
   }
   /** Stand in front of a unit, facing it. */
   spawn(w: World, near?: Machine | null, at?: { x: number; y: number }) {
@@ -139,9 +157,9 @@ export class Field {
   }
   private stands = new Map<string, Post[]>();
   /** Where people stand for a job: the first does the work, the second helps or watches. */
-  private stand(i: Incident, p: THREE.Vector3): Post[] {
+  private stand(i: { id: number; kind: string; machine?: number }, p: THREE.Vector3, r = 0): Post[] {
     const key = i.id + i.kind, old = this.stands.get(key); if (old) return old; const b = this.body, o: Post[] = [], look = (x: number, z: number) => Math.atan2(-(p.x - x), -(p.z - z)), ring = (r: number, clip: Clip, min = 0) => { for (let k = 0; k < 16; k++) { const a = Math.PI / 2 + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * (Math.PI / 8), x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r; if (b.open(this.site, x, z) && o.every(q => Math.hypot(q.x - x, q.z - z) > min)) { o.push({ x, z, yaw: look(x, z), clip, at: p.clone() }); return; } } };
-    const q = this.stations.find(q => q.machine === i.machine && q.kind === i.kind); if (q) { o.push({ x: q.x, z: q.z, yaw: q.yaw, clip: 'panel', at: q.at }); ring(2.2, 'inspect', 1); } else if (i.kind === 'valve') { for (const r of [0.66, 0.75, 0.9]) if (!o.length) ring(r, 'valve'); ring(1.9, 'inspect', 1.1); } else if (i.kind === 'leak') { for (const r of [1.5, 1.9, 1.2, 2.6]) if (!o.length) ring(r, 'clamp'); ring(3.4, 'point', 1.6); } else if (i.kind === 'fire') { ring(17, 'point'); ring(19, 'talk', 3); } else ring(1.2, 'panel');
+    const q = this.stations.find(q => q.machine === i.machine && q.kind === i.kind); if (q) { o.push({ x: q.x, z: q.z, yaw: q.yaw, clip: 'panel', at: q.at }); ring(2.2, 'inspect', 1); } else if (i.kind === 'valve') { for (const r of [0.66, 0.75, 0.9]) if (!o.length) ring(r, 'valve'); ring(1.9, 'inspect', 1.1); } else if (i.kind === 'leak') { for (const r of [1.5, 1.9, 1.2, 2.6]) if (!o.length) ring(r, 'clamp'); ring(3.4, 'point', 1.6); } else if (i.kind === 'fire') { ring(r + 14, 'point'); ring(r + 16, 'talk', 3); } else ring(1.2, 'panel');
     this.stands.set(key, o); return o;
   }
 
@@ -201,7 +219,7 @@ export class Field {
   }
   building = 0; private q: Quality = QUALITY.high; private spray: THREE.Points[] = []; private wheel = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.05, 10, 32), new THREE.MeshBasicMaterial({ color: '#ffd23f' })); private spokes = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.07, 0.07), this.wheel.material);
   quality(q: Quality) {
-    this.q = q; this.sun.castShadow = q.shadow > 0; if (q.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.setScalar(q.shadow); } this.bulbs.forEach((b, i) => (b.visible = i < q.lights)); this.plume.visible = q.steam; (this.scene.fog as THREE.Fog).far = q.haze; this.land.quality(q.detail > 200 ? 22000 : q.detail > 60 ? 8000 : 0); this.scenery.refresh();
+    this.q = q; this.sun.castShadow = q.shadow > 0; if (q.shadow) { this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; this.sun.shadow.mapSize.setScalar(q.shadow); } this.bulbs.forEach((b, i) => (b.visible = i < q.lights)); this.plume.visible = q.steam; this.fx.quality(q); (this.scene.fog as THREE.Fog).far = q.haze; this.land.quality(q.detail > 200 ? 22000 : q.detail > 60 ? 8000 : 0); this.scenery.refresh();
   }
   private jobPos(w: World, i: Incident) {
     if (i.machine) { const q = this.stations.find(q => q.machine === i.machine && q.kind === i.kind); if (q) return q.at; const m = w.byId(i.machine), s = m && w.size(unit(m.type), m.rot); return m ? new THREE.Vector3(m.x * TILE + 2.2, 1.4, (m.y + s.h) * TILE + 0.4) : null; }
@@ -209,7 +227,7 @@ export class Field {
   }
   /** The closest thing that needs hands on it. */
   job(w: World): Job | null {
-    let best: Job | null = null; for (const i of w.incidents) { const pos = this.jobPos(w, i); if (!pos) continue; const x = pos.x - this.body.x, z = pos.z - this.body.z, dist = Math.hypot(x, z); if (best && best.dist <= dist) continue; let turn = Math.atan2(-x, -z) - this.body.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); best = { incident: i, pos, dist, near: i.kind !== 'fire' && dist < (i.kind === 'leak' ? 3.6 : 2.4) && !this.body.climbing && !this.driving && this.body.y < 3, turn }; } if (best?.near) { const s = this.stand(best.incident, best.pos).filter(q => q.clip !== 'inspect' && q.clip !== 'point'); best.stand = s[0]; } return best;
+    let best: Job | null = null; for (const i of w.incidents) { const pos = this.jobPos(w, i); if (!pos) continue; const x = pos.x - this.body.x, z = pos.z - this.body.z, dist = Math.hypot(x, z); if (best && best.dist <= dist) continue; let turn = Math.atan2(-x, -z) - this.body.yaw; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); best = { incident: i, pos, dist, near: dist < (i.kind === 'leak' ? 3.6 : 2.4) && !this.body.climbing && !this.driving && this.body.y < 3, turn }; } if (best?.near) { const s = this.stand(best.incident, best.pos).filter(q => q.clip !== 'inspect' && q.clip !== 'point'); best.stand = s[0]; } return best;
   }
   /** Turn of the valve wheel while someone works on it, 0 to 1. */
   effort = 0;
@@ -218,17 +236,18 @@ export class Field {
     for (const i of w.incidents) if (i.kind === 'leak') { const p = this.jobPos(w, i); if (!p) continue; let s = this.spray[n++]; if (!s) { const g = new THREE.BufferGeometry(), N = 220; g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('aSeed', new THREE.Float32BufferAttribute(Array.from({ length: N }, (_, k) => (k + 0.5) / N), 1)); s = new THREE.Points(g, sprayMat()); s.frustumCulled = false; s.renderOrder = 6; this.spray.push(s); this.scene.add(s); } s.visible = true; s.position.copy(p); const u = (s.material as THREE.ShaderMaterial).uniforms; u.uScale.value = (this.plume.material as THREE.ShaderMaterial).uniforms.uScale.value; u.uColor.value.set(describe(w.links.find(l => l.id === i.link)!.sample).color); }
     for (; n < this.spray.length; n++) this.spray[n].visible = false;
   }
-  /** Fire at each burning pipe, the water that lands on it, and poles in the hands of whoever is clamping a leak. */
-  private hot: THREE.Vector3[] = []; private hits = new Map<number, number>();
-  private burn(w: World, dt: number, scale: number) {
-    const on = w.incidents.filter(i => i.kind === 'fire'), t = this.traffic; this.hot = []; this.fires.forEach((f, k) => { const i = on[k], p = i ? this.jobPos(w, i) : null; let wet = 0; if (p) { this.hot.push(p); for (const j of [this.jet, this.jet2]) if (j.src && j.power > 0.6 && splash(j.src.from, j.src.dir, p, j.power) < 2.6) { wet++; if (j === this.jet) this.hits.set(i.id, (this.hits.get(i.id) ?? 0) + dt * 0.13); } } f.frame(dt, p, i?.heat ?? 0, wet > 0, scale, this.clock); });
-    const leaks = w.incidents.filter(i => i.kind === 'leak'), mine = this.effort > 0.02 && this.task?.clip === 'clamp' ? this.task : null; this.poles[0].set(mine ? this.man.where('gripR') : null, mine?.at ?? this.sky.position, this.effort); const other = leaks.map(i => ({ i, c: t.at(i.id).find(c => c.post!.clip === 'clamp') })).find(q => q.c); this.poles[1].set(other ? other.c!.p.where('gripR') : null, other ? this.jobPos(w, other.i)! : this.sky.position, other ? 1 - (other.i.crew - w.day) / CREW_DAYS : 0);
+  /** Everything a crew could be sent to. */
+  private calls(w: World): Call[] {
+    return [...w.incidents.flatMap(i => { const pos = this.jobPos(w, i); return pos ? [{ id: i.id, crew: i.crew, pos, stand: i.crew ? this.stand(i, pos) : [] }] : []; }),
+      ...w.disasters.flatMap(d => { const s = this.fx.seat(w, d); return s ? [{ id: d.id, crew: d.crew, pos: s.at, stand: d.crew ? this.stand({ id: d.id, kind: 'fire' }, s.at, s.r) : [], fire: { r: s.r, here: w.day >= d.crew } }] : []; })];
   }
-  /** Water that reached each fire since the last time this was asked. */
-  soaked() { const o = [...this.hits].filter(([, a]) => a > 0.012); for (const [id] of o) this.hits.delete(id); return o.map(([id, amount]) => ({ id, amount })); }
-  /** Stand a short walk from a job, so there is still something to find. A fire comes with the fire engine close by. */
+  /** Poles in the hands of whoever is clamping a leak. */
+  private clamps(w: World) {
+    const t = this.traffic, leaks = w.incidents.filter(i => i.kind === 'leak'), mine = this.effort > 0.02 && this.task?.clip === 'clamp' ? this.task : null; this.poles[0].set(mine ? this.man.where('gripR') : null, mine?.at ?? this.sky.position, this.effort); const other = leaks.map(i => ({ i, c: t.at(i.id).find(c => c.post!.clip === 'clamp') })).find(q => q.c); this.poles[1].set(other ? other.c!.p.where('gripR') : null, other ? this.jobPos(w, other.i)! : this.sky.position, other ? 1 - (other.i.crew - w.day) / CREW_DAYS : 0);
+  }
+  /** Stand a short walk from a job, so there is still something to find. */
   spawnNear(w: World, i: Incident) {
-    this.spawn(w); const p = this.jobPos(w, i); if (!p) return; const b = this.body; if (i.kind === 'fire') { const c = this.traffic.mine[1]; this.traffic.leave(c, b, this.site, p.x, p.z, 17); if (c.x) { b.x = c.x - Math.cos(c.yaw) * 4 + Math.sin(c.yaw) * 3; b.z = c.z + Math.sin(c.yaw) * 4 + Math.cos(c.yaw) * 3; b.settle(this.site); b.yaw = Math.atan2(-(p.x - b.x), -(p.z - b.z)); b.pitch = 0.06; return; } }
+    this.spawn(w); const p = this.jobPos(w, i); if (!p) return; const b = this.body;
     const q = this.stations.find(q => q.at === p), d = q ? [Math.sin(q.yaw), Math.cos(q.yaw)] : [0.19, 0.98]; b.x = p.x + d[0] * 20; b.z = p.z + d[1] * 20; b.yaw = Math.atan2(d[0], d[1]); b.pitch = 0.04; b.settle(this.site);
   }
   /** Something within reach that E can use. */
@@ -246,11 +265,9 @@ export class Field {
   /** Name and purpose of the scenery straight ahead. */
   look(): [string, string] | null { const who = this.driving ? null : this.traffic.facing(this.body.x, this.body.z, this.body.yaw); if (who) return [who.role, this.says(who.mode)]; const d = this.cam.getWorldDirection(new THREE.Vector3()), p = this.cam.position, n = this.body.seen(this.site, p.x + d.x * (this.third ? this.camDist : 0), p.y + d.y * (this.third ? this.camDist : 0), p.z + d.z * (this.third ? this.camDist : 0), d.x, d.y, d.z); return n ? ABOUT[n] ?? null : null; }
   /** What the crew has to say. It is always something true about the plant right now. */
-  private says(mode: string) { const w = this.world!, i = w.incidents[0]; if (mode === 'go') return 'On the way to a job. Keep clear.'; if (mode === 'work') return 'Nearly done here.'; if (i) return `${w.describeIncident(i)}. ${i.crew ? 'A crew is on it.' : 'Somebody should see to that.'}`; const bad = w.machines.find(m => m.level === 'bad') ?? w.machines.find(m => m.level === 'warn'); return bad ? `Have a look at the ${unit(bad.type).name}. ${bad.text}` : 'All quiet. Everything is running well.'; }
+  private says(mode: string) { const w = this.world!, i = w.incidents[0], d = w.disasters[0]; if (d) return `${describeDisaster(w, d)}! ${d.crew ? 'The fire crew is on it.' : 'Get water on it, and keep your distance.'}`; if (mode === 'go') return 'On the way to a job. Keep clear.'; if (mode === 'work') return 'Nearly done here.'; if (i) return `${w.describeIncident(i)}. ${i.crew ? 'A crew is on it.' : 'Somebody should see to that.'}`; const bad = w.machines.find(m => m.level === 'bad') ?? w.machines.find(m => m.level === 'warn'); return bad ? `Have a look at the ${unit(bad.type).name}. ${bad.text}` : 'All quiet. Everything is running well.'; }
   /** Water running nearby, for the sound. */
-  get spraying() { return Math.max(this.jet.power, this.jet2.power * 0.5); }
-  /** How loud the closest fire is, 0 to 1. */
-  get roaring() { return Math.max(0, ...this.hot.map(p => 1 - Math.hypot(p.x - this.body.x, p.z - this.body.z) / 70)); }
+  get spraying() { return Math.max(this.jet.power, this.traffic.hose ? 0.4 : 0); }
   /** Forks up or down: 1, 0, or -1. */ lever = 0; private task?: Post; private shoulder = { x: 0.55, y: 0.25, goal: 0.55 };
   /** How far back the camera can go before something is in the way. */
   private room(o: THREE.Vector3, dir: THREE.Vector3, far: number) { const b = this.body, s = this.site; let d = 0; if (b.blocked(s, o.x, o.y, o.z)) return 0; while (d < far && !b.blocked(s, o.x - dir.x * (d + 0.3), o.y - dir.y * (d + 0.3), o.z - dir.z * (d + 0.3))) d += 0.1; return d; } private face = 0; private pace = 0; private airborne = 0; private rise = 0; private feet = [0, 0]; private call = 0;
@@ -292,18 +309,18 @@ export class Field {
     const sd = new THREE.Vector3(-Math.cos(a) * 0.9 * (day > 0.02 ? 1 : 0) - 0.25, 0.35 + 0.6 * Math.max(0, Math.sin(a)), 0.45).normalize(); this.sun.position.set(b.x, b.y, b.z).addScaledVector(sd, 120); this.sun.target.position.set(b.x, b.y, b.z); this.sun.target.updateMatrixWorld(); (this.sky.material as THREE.ShaderMaterial).uniforms.uSun.value.copy(sd);
     this.sun.intensity = 0.22 + 3.1 * day; this.sun.color.set(day < 0.05 ? '#7f9bd0' : '#fff0d8'); this.hemi.intensity = 0.2 + 0.4 * day; this.scene.environmentIntensity = 0.06 + 0.56 * day; (this.scene.fog as THREE.Fog).color.setRGB(0.035 + 0.665 * day, 0.045 + 0.7 * day, 0.075 + 0.705 * day);
     const lp = this.lamps.material as THREE.PointsMaterial; lp.opacity = 1 - day; if ((this.lampClock -= dt) <= 0) { this.lampClock = 0.3; this.near6 = this.lampAt.map(p => [p, p.distanceToSquared(this.cam.position)] as const).filter(p => p[1] < 4900).sort((p, q) => p[1] - q[1]).slice(0, 6).map(p => p[0]); } const inside = this.wall.item && Math.hypot(b.x - this.wall.item.x, b.z - this.wall.item.z) < 9; this.bulbs.forEach((q, i) => { const p = this.near6[i]; q.color.set(inside ? '#fff3e0' : '#ffc27a'); q.intensity = p ? (inside ? 34 : (1 - day) * 130) : 0; if (p) q.position.copy(p); });
-    const water = (innerHeight * this.r.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)); this.land.frame(this.cam.position); this.scenery.frame(this.cam, dt, speed > 0, this.q); const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse)), ball = new THREE.Sphere(), aim = dir.clone(); aim.y = Math.max(-0.1, aim.y + 0.2); aim.normalize(); if ((this.call -= dt) <= 0) { this.call = 0.5; this.traffic.dispatch(b, this.site, w.incidents.flatMap(i => { const pos = this.jobPos(w, i); return pos ? [{ incident: i, pos, stand: i.crew ? this.stand(i, pos) : [] }] : []; })); }
-    this.traffic.frame(Math.min(dt, 0.05), day, this.cam.position, this.driving ? null : { x: b.x, z: b.z, speed: b.speed }, this.driving, this.q.detail, speed > 0, { fires: this.hot, aim, seen: (x, z, r) => view.intersectsSphere(ball.set(new THREE.Vector3(x, 1.2, z), r)), player: this.man, steer: inp.side, turned }); if (this.driving) this.man.rig.by.head.scale.setScalar(this.third ? 1 : 0.001); this.wall.frame(w, this.clock, b); this.jet.src = this.traffic.stream; this.jet.frame(dt, dir, water); this.jet2.src = this.traffic.hose; this.jet2.frame(dt, dir, water); this.burn(w, dt, water); this.gate.frame(dt, [b, ...this.traffic.movers]);
+    const water = (innerHeight * this.r.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360)); this.land.frame(this.cam.position); this.scenery.frame(this.cam, dt, speed > 0, this.q); const view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse)), ball = new THREE.Sphere(), aim = dir.clone(); aim.y = Math.max(-0.1, aim.y + 0.2); aim.normalize(); if ((this.call -= dt) <= 0) { this.call = 0.5; this.traffic.dispatch(b, this.site, this.calls(w)); }
+    this.traffic.frame(Math.min(dt, 0.05), day, this.cam.position, this.driving ? null : { x: b.x, z: b.z, speed: b.speed }, this.driving, this.q.detail, speed > 0, { fires: w.disasters.flatMap(d => this.fx.seat(w, d)?.at ?? []), aim, seen: (x, z, r) => view.intersectsSphere(ball.set(new THREE.Vector3(x, 1.2, z), r)), player: this.man, steer: inp.side, turned }); if (this.driving) this.man.rig.by.head.scale.setScalar(this.third ? 1 : 0.001); this.wall.frame(w, this.clock, b); this.jet.src = this.traffic.stream; this.jet.frame(dt, dir, water); this.clamps(w); this.gate.frame(dt, [b, ...this.traffic.movers]);
     let fire = 0; this.building = 0; w.machines.forEach((m, i) => {
       const v = this.mviews[i], away = Math.hypot(v.group.position.x - this.cam.position.x, v.group.position.z - this.cam.position.z);
       if (v.site) { v.site.update(m.built, this.clock, speed > 0); v.beacon.color.set('#58d6ff'); if (v.flame) v.flame.visible = v.glow!.visible = false; if (v.roof) v.roof.visible = false; if (m.built < 1) { this.building = Math.max(this.building, 1 - away / 90); return; } v.site.dispose(); v.group.remove(v.site.group); v.site = undefined; this.version = -1; if (v.flame) v.flame.visible = v.glow!.visible = true; if (v.roof) v.roof.visible = true; }
       v.body.geometry = v.lods[away > this.q.detail ? 2 : away > this.q.detail * 0.3 ? 1 : 0] ?? v.lods[0]; v.body.material = this.xray ? this.glass : v.surface; v.body.castShadow = !this.xray;
-      if (v.hero) { const run = speed && !w.incidents.some(i => i.kind === 'furnace' && i.machine === m.id) ? Math.min(1, m.util * 1.3) : 0, u = v.hero.uniforms; u.uRun.value += (run - u.uRun.value) * Math.min(1, dt * 1.5); u.uSpin.value += dt * 9 * u.uRun.value; } v.beacon.color.set(LEVEL[m.level]); for (const c of v.cores) { c.visible = this.xray; (c.material as THREE.ShaderMaterial).uniforms.uRun.value = speed ? Math.min(1, m.util * 1.3) : 0; }
-      if (v.roof) { const f = vol(m.ins[0].m) / 150; v.roof.position.y = (0.2 + f * 1.5) * TILE; (v.roof.material as THREE.MeshStandardMaterial).color.set(f > 0.001 ? describe(m.ins[0].m).color : '#77746c'); }
-      if (v.flame && v.glow) { const p = Math.min(1, m.inFlow[0] / 2.5), on = m.inFlow[0] > 0.02 ? 0.35 + 0.65 * p : 0.12; (v.flame.material as THREE.ShaderMaterial).uniforms.uPower.value = Math.min(1, on * 2); v.flame.scale.setScalar(on * 1.1 + 0.08); v.flame.rotation.y = Math.atan2(this.cam.position.x - v.flame.position.x, this.cam.position.z - v.flame.position.z); (v.glow.material as THREE.ShaderMaterial).uniforms.uPower.value = on * (0.2 + 0.5 * (1 - day)); v.glow.quaternion.copy(this.cam.quaternion); if (on > fire) { fire = on; this.flareLight.position.copy(v.glow.position); } }
+      if (v.hero) { const run = speed && !w.incidents.some(i => i.kind === 'furnace' && i.machine === m.id) ? Math.min(1, m.util * 1.3) : 0, u = v.hero.uniforms; u.uRun.value += (run - u.uRun.value) * Math.min(1, dt * 1.5); u.uSpin.value += dt * 9 * u.uRun.value; this.fx.paint(w, m, u); } v.beacon.color.set(LEVEL[m.level]); for (const c of v.cores) { c.visible = this.xray; (c.material as THREE.ShaderMaterial).uniforms.uRun.value = speed ? Math.min(1, m.util * 1.3) : 0; }
+      if (v.roof) { v.roof.visible = m.damage < 0.35 || m.mend > 0.6; const f = vol(m.ins[0].m) / 150; v.roof.position.y = (0.2 + f * 1.5) * TILE; (v.roof.material as THREE.MeshStandardMaterial).color.set(f > 0.001 ? describe(m.ins[0].m).color : '#77746c'); }
+      if (v.flame && v.glow) { const p = Math.min(1, m.inFlow[0] / 2.5), on = Math.max(m.inFlow[0] > 0.02 ? 0.35 + 0.65 * p : 0.12, w.surge * 1.9); (v.flame.material as THREE.ShaderMaterial).uniforms.uPower.value = Math.min(1, on * 2); v.flame.scale.setScalar(on * 1.1 + 0.08); v.flame.rotation.y = Math.atan2(this.cam.position.x - v.flame.position.x, this.cam.position.z - v.flame.position.z); (v.glow.material as THREE.ShaderMaterial).uniforms.uPower.value = on * (0.2 + 0.5 * (1 - day)); v.glow.quaternion.copy(this.cam.quaternion); if (on > fire) { fire = on; this.flareLight.position.copy(v.glow.position); } }
     }); this.flareLight.intensity = fire > 0.2 ? fire * (0.9 + 0.1 * Math.sin(this.clock * 13)) * (1 - 0.8 * day) * 2600 : 0;
     w.links.forEach((l, i) => { const v = this.lviews[i], on = l.flow > 0.02, u = v.mat.uniforms; v.phase += dt * Math.min(3, speed) * (on ? 0.2 + Math.min(1, l.flow / 25) * 0.7 : 0); u.uPhase.value = v.phase; u.uFlow.value = on ? l.flow : 0; u.uLit.value = sel === l ? 0.7 : this.lit.has(l.id) ? 0.35 + 0.3 * Math.sin(this.clock * 4) : 0; u.uColor.value.set(vol(l.sample) > 1e-6 ? describe(l.sample).color : '#77736a'); });
     const pw = this.plume.geometry.getAttribute('aPower') as THREE.BufferAttribute; for (const o of this.owners) for (let i = 0; i < o.n; i++) pw.setX(o.from + i, o.m ? Math.min(1, o.m.util * o.power) : speed ? o.power : 0); pw.needsUpdate = true; (this.plume.material as THREE.ShaderMaterial).uniforms.uScale.value = (innerHeight * this.r.getPixelRatio()) / (2 * Math.tan((this.cam.fov * Math.PI) / 360));
-    this.jobs(w); this.r.render(this.scene, this.cam);
+    this.jobs(w); this.fx.update(w, speed ? dt : 0, this.cam, day); this.fx.rattle(this.cam, this.cam.position.distanceTo(this.fx.epicentre)); this.r.render(this.scene, this.cam);
   }
 }

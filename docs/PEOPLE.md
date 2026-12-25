@@ -45,16 +45,16 @@ small files in `assets/rigs`. `npm run build` puts them in `dist/rigs.js`, which
 
 | Job | Where | What you do | If it is left |
 |---|---|---|---|
-| Leak | On a pipe | Hold E to raise a clamp and tighten it | Fines, and it can catch fire |
+| Leak | On a pipe | Hold E to raise a clamp and tighten it | Fines, and after about a day it catches fire |
 | Stuck valve | On a pipe | Hold E to turn the wheel | The line runs at a third |
 | Furnace out | Burner panel beside the unit | Hold E: blow out old gas, light the pilots, open the main gas | The unit runs at a third |
 | Pump stopped | Pump beside the unit | Hold E: check the seal, open the inlet valve, press start | The unit runs at a third |
-| Fire | On a pipe | Water, from about 55 m or closer, from the fire engine or a fixed red water cannon | The line is shut and fines grow |
+| Fire or gas | On a pipe, unit, or tank | Water, from about 55 m or closer, from the fire engine or a red water cannon | It spreads and explodes. See [DISASTERS.md](DISASTERS.md) |
 
-Sending a crew costs $60k and takes half a day. You can watch them do it: people run to the job, and the crew's fire
+Sending a crew costs $60k and takes half a day. The fire crew costs $150k and arrives within minutes. You can watch them do it: people run to the job, and the crew's fire
 engine drives to a fire and sprays it. **Practice on site** in the menu starts any job as a drill, which costs nothing.
 
-![A line fire](images/fire.jpg)
+![The crew engine at a pipe fire](images/fire.jpg)
 
 ## Vehicles you can drive
 

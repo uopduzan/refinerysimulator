@@ -47,22 +47,6 @@ export class Gate {
   frame(dt: number, near: { x: number; z: number }[]) { const p = this.group.position, on = near.some(n => Math.abs(n.x - p.x) < 15 && Math.abs(n.z - p.z - 3) < 6); this.up += ((on ? 1 : 0) - this.up) * Math.min(1, dt * 2.2); this.arm.rotation.x = -this.up * 1.35; }
 }
 
-/** Burning product at a broken pipe: flames, smoke, steam where water lands, and the light they throw. */
-export class Fire {
-  group = new THREE.Group(); private flame: THREE.ShaderMaterial; private smoke: THREE.ShaderMaterial; light = new THREE.PointLight('#ff8a3a', 0, 70, 1.5); size = 0; wet = 0;
-  constructor() {
-    const pts = (n: number, m: THREE.ShaderMaterial, order: number) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aSeed', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, () => Math.random()), 3)); const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = order; this.group.add(p); }, uni = () => ({ ...shared, uScale: { value: 1 }, uSize: { value: 0 }, uWet: { value: 0 } });
-    this.flame = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: uni(), vertexShader: /* glsl */`attribute vec3 aSeed; uniform float uTime,uScale,uSize; varying float vA,vT; void main(){ float drip=step(.82,aSeed.z), a=fract(uTime*(.75+aSeed.y*.8)+aSeed.x*7.); vT=a; float h=pow(uSize,.6); vec3 p; float an=aSeed.y*43.+a*3.; if(drip>.5){ p=vec3((aSeed.x-.5)*.5,-a*a*5.2,(aSeed.y-.5)*.5); vA=.5*(1.-a); } else { float r=(1.-a*.75)*(.25+aSeed.x*.95)*h; p=vec3(cos(an)*r+sin(uTime*3.+a*6.+aSeed.x*4.)*.22*a,a*(2.2+aSeed.z*3.6)*h-.2,sin(an)*r+cos(uTime*2.3+a*5.)*.2*a); p.x+=a*a*1.3; vA=smoothstep(0.,.08,a)*pow(1.-a,1.3); }
-        vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=min(340.,(drip>.5?.35:(1.5-a*.9)*h)*uScale/max(.8,-mv.z)); }`,
-      fragmentShader: /* glsl */`uniform float uSize; varying float vA,vT; void main(){ vec2 q=gl_PointCoord-.5; q.y*=.8; float d=length(q)*2.; vec3 c=mix(vec3(1.,.72,.28),vec3(.95,.22,.03),smoothstep(.05,.7,vT+d*.25)); gl_FragColor=vec4(c*1.25,smoothstep(1.,.0,d)*vA*.42*min(1.,uSize*3.)); }` });
-    this.smoke = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: uni(), vertexShader: /* glsl */`attribute vec3 aSeed; uniform float uTime,uScale,uSize; varying float vA,vS; void main(){ float a=fract(uTime*(.10+aSeed.y*.05)+aSeed.x*9.); vS=aSeed.z; vec3 p=vec3((aSeed.x-.5)*1.4+a*a*16.+sin(aSeed.y*30.+a*5.)*1.7*a,2.+a*21.,(aSeed.y-.5)*1.4-a*4.); vA=smoothstep(0.,.1,a)*pow(1.-a,1.4); vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv; gl_PointSize=min(620.,(1.6+a*9.)*uScale/max(1.,-mv.z)); }`,
-      fragmentShader: /* glsl */`uniform float uDay,uSize,uWet; varying float vA,vS; void main(){ float d=length(gl_PointCoord-.5)*2.; vec3 c=mix(vec3(.045,.04,.037),vec3(.82,.84,.86),step(vS,uWet*.85))*mix(.35,1.,uDay); gl_FragColor=vec4(c,smoothstep(1.,.1,d)*vA*.5*min(1.,uSize*2.5+uWet)); }` });
-    pts(170, this.smoke, 5); pts(260, this.flame, 6); this.light.position.y = 1.5; this.group.add(this.light); this.group.visible = false;
-  }
-  /** `heat` 0 to 1, or nothing when it is out. */
-  frame(dt: number, at: THREE.Vector3 | null, heat: number, hit: boolean, scale: number, clock: number) { this.size += ((at ? 0.25 + heat * 0.75 : 0) - this.size) * Math.min(1, dt * 2.5); this.wet += ((hit ? 1 : 0) - this.wet) * Math.min(1, dt * 1.6); if (at) this.group.position.copy(at); this.group.visible = this.size > 0.02; for (const m of [this.flame, this.smoke]) { m.uniforms.uSize.value = this.size; m.uniforms.uScale.value = scale; m.uniforms.uWet.value = this.wet; } this.light.intensity = this.size * 420 * (0.85 + 0.1 * Math.sin(clock * 17) + 0.05 * Math.sin(clock * 41)); }
-}
-
 /** A long pole with a clamp on its end, for sealing a pipe overhead from the ground. */
 export class Pole {
   group = new THREE.Group(); private tube: THREE.Mesh; private inner: THREE.Mesh; private head = new THREE.Group(); private jaws: THREE.Object3D[] = [];

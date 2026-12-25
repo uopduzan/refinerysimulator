@@ -117,7 +117,7 @@ Each end drops to a nozzle with a block valve.
 | Free a stuck valve | Built |
 | Light a furnace after it trips | Built |
 | Restart a feed pump | Built |
-| Put out a fire with the fire engine or a water cannon | Built |
+| Put out a fire with the fire engine or a water cannon | Built, see [DISASTERS.md](DISASTERS.md) |
 | Open a bypass so a unit can be repaired while running | Later |
 
 **Rules for on-site jobs**

@@ -1,4 +1,4 @@
-// Construction, repairs on site, and picture quality. Run: npm run build && node tests/browser/jobs.mjs [screenshot folder] [build|leak|valve|furnace|pump|fire|crew]
+// Construction, repairs on site, and picture quality. Run: npm run build && node tests/browser/jobs.mjs [screenshot folder] [build|leak|valve|furnace|pump|fire|drill|crew]
 import { createRequire } from 'module';
 let pw; for (const base of [import.meta.url, '/opt/node22/lib/node_modules/']) { try { pw = createRequire(base)('playwright'); break; } catch { /* try the next place */ } }
 const out = process.argv[2] === '-' ? '' : process.argv[2], only = process.argv[3], b = await pw.chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 1280, height: 760 } });
@@ -27,11 +27,17 @@ for (const kind of ['furnace', 'pump']) {
   await p.keyboard.down('e'); await p.waitForTimeout(900); await shot(`${kind}-work`); await wait(() => !game.world.incidents.length); await p.keyboard.up('e'); await walkOut();
 }
 if (!only || only === 'fire') {
-  await p.evaluate(() => { game.start('complex'); game.run(2); const w = game.world; w.hazards = false; w.strike(w.links.filter(l => l.flow > 2).sort((a, b) => b.path.length - a.path.length)[0], 'fire'); }); await p.waitForSelector('#alerts:not([hidden]) button.main'); await p.click('#alerts button.main'); await wait(() => game.field); await detail(0.2); await wait(() => /fire/i.test(document.querySelector('#job')?.textContent ?? '')); await shot('fire-far');
+  await p.evaluate(() => { game.start('complex'); game.run(2); const w = game.world; w.hazards = false; game.rupture(w, w.links.filter(l => l.flow > 2).sort((a, b) => b.path.length - a.path.length)[0], undefined, 'jet').heat = 0.8; }); await p.waitForSelector('#alerts:not([hidden]) button.main'); await p.click('#alerts button.main'); await wait(() => game.field); await detail(0.2); await wait(() => /fire/i.test(document.querySelector('#job')?.textContent ?? '')); await shot('fire-far');
   await p.evaluate(() => { const c = game.field.traffic.mine[1], b = game.field.body; b.x = c.x - Math.cos(c.yaw) * 2.2; b.z = c.z + Math.sin(c.yaw) * 2.2; b.y = 0; }); await wait(() => game.field.usable()?.kind === 'car'); await p.keyboard.press('e'); await wait(() => game.field.driving); await p.keyboard.press('r');
   // Aim until the water lands on the fire.
-  for (let i = 0; i < 24 && (await p.evaluate(() => game.world.incidents[0]?.heat > 0.4)); i++) { await p.evaluate(i => { const f = game.field, j = f.job(game.world), b = f.body; if (!j) return; b.yaw = Math.atan2(-(j.pos.x - b.x), -(j.pos.z - b.z)); b.pitch = -0.12 + (i % 12) * 0.04; }, i); await p.waitForTimeout(700); if (i === 2) await shot('fire-spray'); }
-  ok(await p.evaluate(() => game.world.incidents.length === 0 || game.world.incidents[0].heat < 0.9), 'water puts the fire down'); await p.keyboard.press('e'); await wait(() => !game.field.driving); await walkOut();
+  for (let i = 0; i < 24 && (await p.evaluate(() => game.world.disasters[0]?.heat > 0.4)); i++) { await p.evaluate(i => { const f = game.field, d = game.world.disasters[0], s = d && f.fx.seat(game.world, d), b = f.body; if (!s) return; b.yaw = Math.atan2(-(s.at.x - b.x), -(s.at.z - b.z)); b.pitch = -0.12 + (i % 12) * 0.04; }, i); await p.waitForTimeout(700); if (i === 2) await shot('fire-spray'); }
+  ok(await p.evaluate(() => game.world.disasters.every(d => d.heat < 0.4)), 'water puts the fire down'); await p.keyboard.press('e'); await wait(() => !game.field.driving); await walkOut();
+}
+if (!only || only === 'drill') {
+  await p.evaluate(() => { game.start('complex'); game.run(2); game.world.hazards = false; game.act({ do: 'drill', kind: 'fire' }); }); await wait(() => /drill/i.test(document.querySelector('#alerts')?.textContent ?? '')); await p.click('#alerts button.main'); await wait(() => game.field && /Drill/.test(document.querySelector('#job')?.textContent ?? '')); await detail(0.2);
+  await p.evaluate(() => { game.act({ do: 'firecrew', id: game.world.disasters[0].id }); }); await p.evaluate(() => game.run(0.13));
+  // Exactly one engine comes: the one that drives, or, far from any road, the one that stands beside the fire.
+  await wait(() => { const f = game.field, d = game.world.disasters[0]; return d && !!f.traffic.hose !== f.fx.kit.has(`l${d.link}c`) && (f.traffic.target === d.id) === !!f.traffic.hose; }); await shot('drill-crew'); await wait(() => !game.world.disasters.length); await walkOut();
 }
 if (!only || only === 'crew') {
   await p.evaluate(() => { game.start('complex'); game.run(2); const w = game.world; w.hazards = false; w.strike(w.links.filter(l => l.flow > 2)[0], 'valve'); }); await p.waitForSelector('#alerts:not([hidden]) button.main'); await p.click('#alerts button.main'); await wait(() => game.field); await detail(0.2); await wait(() => /./.test(document.querySelector('#job')?.textContent ?? ''));
