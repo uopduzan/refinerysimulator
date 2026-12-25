@@ -7,7 +7,7 @@ const errors = []; p.on('pageerror', e => errors.push(e.message)); p.on('console
 // Software rendering is slow, so draw at low resolution except for screenshots.
 const detail = r => p.evaluate(r => { game.scene.renderer.setPixelRatio(r); game.scene.renderer.shadowMap.autoUpdate = r === 1; }, r);
 const shot = async n => { if (!out) return; await detail(1); await p.waitForTimeout(500); await p.screenshot({ path: `${out}/${n}.png` }); await detail(0.25); }, fail = m => { console.error('FAIL', m, errors); process.exit(1); };
-await p.goto(page0); await p.waitForFunction(() => window.game); await detail(0.25); await p.click('text=New game'); await p.click('button:has-text("Pause")');
+await p.goto(page0); await p.waitForFunction(() => window.game, null, { timeout: 40000 }); await detail(0.25); await p.click('text=New game'); await p.click('button:has-text("Pause")');
 const at = (x, y) => p.evaluate(([x, y]) => game.scene.project(x, 0, y), [x, y]);
 const click = async (x, y) => { const s = await at(x, y); await p.mouse.move(s.x, s.y); await p.mouse.click(s.x, s.y); };
 const place = async (name, x, y, w, h) => { const on = await p.$(`#build button.on[aria-label^="${name}"]`); if (!on) await p.click(`#build button[aria-label^="${name}"]`); const n = await p.evaluate(() => game.world.machines.length); await click(x + w / 2, y + h / 2); if (await p.evaluate(() => game.world.machines.length) !== n + 1) fail(`could not place ${name}`); };

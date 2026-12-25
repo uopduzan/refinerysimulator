@@ -101,6 +101,7 @@ Not tested: how the sound sounds, frame rate on a real graphics card, Firefox an
 - Units do not wear out, except the reformer's catalyst
 - Sound is generated noise, not recordings
 - There is no networking yet
+- All 14 units have detailed Blender models. Pipes are still simple shapes built in code
 
 ## Questions for a playtest
 

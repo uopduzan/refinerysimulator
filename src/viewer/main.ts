@@ -26,7 +26,7 @@ const press = (id: string, i: number) => [...$(id).children].forEach((b, j) => b
 /** Cameras are fitted to the unit, so every size of unit fills the picture. */
 const VIEWS: [string, number, number, number][] = [['Whole unit', -31, 20, 1], ['Game view', 0, 55.4, 1.05], ['Ground', -38, 7, 0.55], ['Behind', 150, 24, 1]];
 const look = (i: number) => {
-  view = i; const [, turn, tilt, zoom] = VIEWS[i], b = model.lods![0].boundingBox!, s = b.getSize(new THREE.Vector3()), a = THREE.MathUtils.degToRad(turn), e = THREE.MathUtils.degToRad(tilt), wide = Math.hypot(s.x, s.z), tall = s.y * Math.cos(e) + wide * Math.sin(e), t = Math.tan(THREE.MathUtils.degToRad(16)), d = Math.max(tall / 2 / t, wide / 2 / t / Math.max(0.45, cam.aspect * 0.72)) * 0.98 * zoom + (i === 2 ? wide * 0.3 : 0);
+  view = i; const [, turn, tilt, zoom] = VIEWS[i], b = model.lods![0].boundingBox!, s = b.getSize(new THREE.Vector3()).add(new THREE.Vector3(0, model.flare ? 2.6 : 0, 0)), a = THREE.MathUtils.degToRad(turn), e = THREE.MathUtils.degToRad(tilt), wide = Math.hypot(s.x, s.z), tall = s.y * Math.cos(e) + wide * Math.sin(e), t = Math.tan(THREE.MathUtils.degToRad(16)), d = Math.max(tall / 2 / t, wide / 2 / t / Math.max(0.45, cam.aspect * 0.72)) * 0.98 * zoom + (i === 2 ? wide * 0.3 : 0);
   orbit.target.set(0, i === 2 ? Math.min(1.1, s.y * 0.35) : s.y * 0.46, 0); cam.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(d).add(orbit.target); orbit.update(); press('views', i);
 };
 const lod = (i: number) => { detail = i; body.geometry = wire.geometry = model.lods![i]; $('stat').textContent = `${Math.round(model.lods![i].index!.count / 3).toLocaleString('en-US')} triangles, 1 draw call`; press('lods', i); };
